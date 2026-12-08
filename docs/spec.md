@@ -4,6 +4,8 @@ A local proof of concept that runs a batch ELT pipeline and a real-time pipeline
 
 Milestones 1–6 passed the combined ten-test suite. The daily report matched all 288 NOAA source readings for December 17, 2006 and rebuilt identically from raw data. Milestone 6 adds the live dashboard and temperature alert. All 14 Milestone 7 failure drills have been verified against isolated Compose stacks. The [drill record](failure-drills.md) documents predictions, observed results and recovery checks.
 
+Milestone 8 is planned. It adds a local web page for controlling NOAA replay and viewing observation times in the browser’s time zone.
+
 ## 1. Goals
 
 - Learn the standard data engineering stack by building it: Kafka, Airflow, dbt, object storage, a real-time store.
@@ -281,6 +283,27 @@ Provisioned from files, so the dashboard exists on first start.
 - Evaluate the alert per station in event-time order. An episode starts on the sixth consecutive five-minute slot with temperature outside the band. An in-band reading, null temperature or missing slot breaks the streak.
 - The two historical charts end at the latest event time for station 54808. The throughput chart covers the last wall-clock hour. Grafana refreshes the panels every five seconds and evaluates the alert every ten seconds.
 
+### 8.11 Replay controller web UI (planned)
+
+Serve a loopback-accessible page for the active Compose project and link to its Grafana weather dashboard. The page and CLI share the sensor’s replay state, serialized delivery loop and durable checkpoints. Refreshing the page shows the current state. Playback continues if the browser closes.
+
+| Control | Behavior |
+|---|---|
+| Start new replay | From a stopped or completed run, start the selected NOAA window at its first reading, with a separate checkpoint. Send continuously at the selected speed. |
+| Stop | Let the in-flight delivery attempt settle, then pause before another send. Keep the first unconfirmed reading pending. |
+| Resume | Continue the stopped run automatically from its checkpoint at the selected speed. Accept positive fractional rates in readings per second. |
+| Step | While stopped, attempt one pending reading. Show the outcome and stay stopped, or show completion after the last acknowledgement. |
+
+Show the selected UTC window, playback state, speed, next pending observation and last acknowledged observation. Show delivery errors alongside the pending reading. A failed step or retry follows the acknowledgement rules in section 8.1.
+
+Display each observation’s local date and time first, with the browser’s IANA zone and the corresponding UTC date and time alongside it. Detect the zone client-side with `Intl.DateTimeFormat().resolvedOptions().timeZone` and format the original timestamp using the offset in effect on the observation date. Window boundaries, event payloads and checkpoints use UTC.
+
+#### Milestone 8 acceptance checks
+
+1. In an isolated Compose project with fault injection disabled, start a short window from the page and observe multiple Kafka records without pressing Step. Stop, verify the count holds, then step once and verify exactly one additional record. Resume at a different speed and verify delivery continues from the next pending reading through completion.
+2. Refresh the page mid-run and compare its state with `replayctl status`. Start a new replay of the same window and verify it begins at the first reading with a separate checkpoint. For a failed step, verify the page shows the error and the same pending event as the CLI.
+3. In a browser set to `America/Chicago`, verify that `2006-12-17T00:05:00Z` displays as December 16 at 6:05 PM CST and that `2006-07-17T00:05:00Z` displays as July 16 at 7:05 PM CDT. Switch the browser zone to UTC and verify both displayed dates and times agree with the original UTC values.
+
 ## 9. Milestones
 
 Each milestone ends with a check you can run.
@@ -294,6 +317,7 @@ Each milestone ends with a check you can run.
 | 5 | dbt models and `transform_weather` | `dbt build` passes, and `mart_daily_weather` for a chosen date matches a manual calculation from the source file |
 | 6 | ClickHouse and Grafana | The dashboard updates as events arrive, and the alert fires when you lower the temperature band |
 | 7 | Failure drills (section 10) | Each drill has a written note of what happened and why |
+| 8 | Replay controller web UI (planned) | The browser playback, checkpoint and time-zone checks in section 8.11 pass. |
 
 ## 10. Failure drills
 
