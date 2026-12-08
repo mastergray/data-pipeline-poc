@@ -285,7 +285,7 @@ Provisioned from files, so the dashboard exists on first start.
 
 ### 8.11 Pipeline dashboard and replay controls (planned)
 
-Serve one loopback-accessible dashboard for the active Compose project. Keep the replay controls available in both the service directory and the embedded view. The page and CLI share the sensor’s replay state, serialized delivery loop and durable checkpoints. Refreshing the page shows the current state. Playback continues if the browser closes.
+Serve one loopback-accessible dashboard for the active Compose project. Include the replay controller as a destination in both dashboard modes. The page and CLI share the sensor’s replay state, serialized delivery loop and durable checkpoints. Refreshing the page shows the current state. Playback continues if the browser closes.
 
 | Control | Behavior |
 |---|---|
@@ -300,11 +300,11 @@ Display each observation’s local date and time first, with the browser’s IAN
 
 #### Service directory and embedded view
 
-The default view lists each service, what it is used for, and how to open it. Use the active Compose project's published addresses, including host port overrides. Document the dashboard's own local URL in the README.
+On first load, show a simple list of service links and a two-position **Links / View all** switch. In **Links** mode, open a service only when its link is selected. Keep service iframes unloaded. Use the active Compose project's published addresses, including host port overrides. Document the dashboard's own local URL in the README.
 
 | Pipeline component | Dashboard destination |
 |---|---|
-| Mock sensor | Replay controls on this page |
+| Mock sensor | Replay controller |
 | Grafana and ClickHouse | Weather dashboard in Grafana and a separate link to the ClickHouse HTTP query interface |
 | Kafka | Redpanda Console for topics, messages and consumer lag |
 | Airflow and dbt | Airflow for DAG runs, task logs and transform results |
@@ -312,14 +312,14 @@ The default view lists each service, what it is used for, and how to open it. Us
 | PostgreSQL | Local connection details for a PostgreSQL client, with credentials sourced from the project environment |
 | Ingestion gateway | Gateway HTTP API documentation |
 
-An optional **Embedded view** shows the browser interfaces together in a labeled grid. Load iframes when this view is selected. Keep an **Open in new tab** link visible for each web service, including when an iframe is blocked, a login is required or the service is offline. Check framing support against the actual deployed service versions during implementation. Use a link-only tile where embedding is unsupported. Each service handles its own sign-in.
+Selecting **View all** opens every embeddable service interface and the replay controller together in a single scrollable grid on the same page. Populate all panels from that one action. Switching back to **Links** closes the embedded panels and restores the link list. Keep an **Open in new tab** link visible for each web service, including when an iframe is blocked, a login is required or the service is offline. Check framing support against the actual deployed service versions during implementation. Use a link-only tile where embedding is unsupported. Each service handles its own sign-in.
 
 #### Milestone 8 acceptance checks
 
 1. In an isolated Compose project with fault injection disabled, start a short window from the page and observe multiple Kafka records without pressing Step. Stop, verify the count holds, then step once and verify exactly one additional record. Resume at a different speed and verify delivery continues from the next pending reading through completion.
 2. Refresh the page mid-run and compare its state with `replayctl status`. Start a new replay of the same window and verify it begins at the first reading with a separate checkpoint. For a failed step, verify the page shows the error and the same pending event as the CLI.
 3. In a browser set to `America/Chicago`, verify that `2006-12-17T00:05:00Z` displays as December 16 at 6:05 PM CST and that `2006-07-17T00:05:00Z` displays as July 16 at 7:05 PM CDT. Switch the browser zone to UTC and verify both displayed dates and times agree with the original UTC values.
-4. Run Compose with a host port override and open every service destination from the directory. Verify each URL targets the active project. In Embedded view, verify supported pages render together and a link-only or sign-in tile still offers direct access. Switch views during playback and confirm the same replay continues.
+4. Run Compose with a host port override and open every service destination from the directory. Verify each URL targets the active project. Confirm the default Links view creates zero service iframes. Select View all once and verify every supported interface appears together without another click. Check direct access from a link-only or sign-in tile. Switch back to Links during playback and verify the frames close and the same replay continues.
 
 ## 9. Milestones
 
