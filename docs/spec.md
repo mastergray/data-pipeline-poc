@@ -4,7 +4,7 @@ A local proof of concept that runs a batch ELT pipeline and a real-time pipeline
 
 Milestones 1–6 passed the combined ten-test suite. The daily report matched all 288 NOAA source readings for December 17, 2006 and rebuilt identically from raw data. Milestone 6 adds the live dashboard and temperature alert. All 14 Milestone 7 failure drills have been verified against isolated Compose stacks. The [drill record](failure-drills.md) documents predictions, observed results and recovery checks.
 
-Milestone 8 is planned. It adds a local web page for controlling NOAA replay and viewing observation times in the browser’s time zone.
+Milestone 8 is planned. It adds one local dashboard for controlling NOAA replay, viewing observation times in the browser’s time zone and accessing pipeline services.
 
 ## 1. Goals
 
@@ -283,9 +283,9 @@ Provisioned from files, so the dashboard exists on first start.
 - Evaluate the alert per station in event-time order. An episode starts on the sixth consecutive five-minute slot with temperature outside the band. An in-band reading, null temperature or missing slot breaks the streak.
 - The two historical charts end at the latest event time for station 54808. The throughput chart covers the last wall-clock hour. Grafana refreshes the panels every five seconds and evaluates the alert every ten seconds.
 
-### 8.11 Replay controller web UI (planned)
+### 8.11 Pipeline dashboard and replay controls (planned)
 
-Serve a loopback-accessible page for the active Compose project and link to its Grafana weather dashboard. The page and CLI share the sensor’s replay state, serialized delivery loop and durable checkpoints. Refreshing the page shows the current state. Playback continues if the browser closes.
+Serve one loopback-accessible dashboard for the active Compose project. Keep the replay controls available in both the service directory and the embedded view. The page and CLI share the sensor’s replay state, serialized delivery loop and durable checkpoints. Refreshing the page shows the current state. Playback continues if the browser closes.
 
 | Control | Behavior |
 |---|---|
@@ -298,11 +298,28 @@ Show the selected UTC window, playback state, speed, next pending observation an
 
 Display each observation’s local date and time first, with the browser’s IANA zone and the corresponding UTC date and time alongside it. Detect the zone client-side with `Intl.DateTimeFormat().resolvedOptions().timeZone` and format the original timestamp using the offset in effect on the observation date. Window boundaries, event payloads and checkpoints use UTC.
 
+#### Service directory and embedded view
+
+The default view lists each service, what it is used for, and how to open it. Use the active Compose project's published addresses, including host port overrides. Document the dashboard's own local URL in the README.
+
+| Pipeline component | Dashboard destination |
+|---|---|
+| Mock sensor | Replay controls on this page |
+| Grafana and ClickHouse | Weather dashboard in Grafana and a separate link to the ClickHouse HTTP query interface |
+| Kafka | Redpanda Console for topics, messages and consumer lag |
+| Airflow and dbt | Airflow for DAG runs, task logs and transform results |
+| Raw sink and MinIO | MinIO Console for raw Parquet and published marts, plus the Compose command for raw-sink logs |
+| PostgreSQL | Local connection details for a PostgreSQL client, with credentials sourced from the project environment |
+| Ingestion gateway | Gateway HTTP API documentation |
+
+An optional **Embedded view** shows the browser interfaces together in a labeled grid. Load iframes when this view is selected. Keep an **Open in new tab** link visible for each web service, including when an iframe is blocked, a login is required or the service is offline. Check framing support against the actual deployed service versions during implementation. Use a link-only tile where embedding is unsupported. Each service handles its own sign-in.
+
 #### Milestone 8 acceptance checks
 
 1. In an isolated Compose project with fault injection disabled, start a short window from the page and observe multiple Kafka records without pressing Step. Stop, verify the count holds, then step once and verify exactly one additional record. Resume at a different speed and verify delivery continues from the next pending reading through completion.
 2. Refresh the page mid-run and compare its state with `replayctl status`. Start a new replay of the same window and verify it begins at the first reading with a separate checkpoint. For a failed step, verify the page shows the error and the same pending event as the CLI.
 3. In a browser set to `America/Chicago`, verify that `2006-12-17T00:05:00Z` displays as December 16 at 6:05 PM CST and that `2006-07-17T00:05:00Z` displays as July 16 at 7:05 PM CDT. Switch the browser zone to UTC and verify both displayed dates and times agree with the original UTC values.
+4. Run Compose with a host port override and open every service destination from the directory. Verify each URL targets the active project. In Embedded view, verify supported pages render together and a link-only or sign-in tile still offers direct access. Switch views during playback and confirm the same replay continues.
 
 ## 9. Milestones
 
@@ -317,7 +334,7 @@ Each milestone ends with a check you can run.
 | 5 | dbt models and `transform_weather` | `dbt build` passes, and `mart_daily_weather` for a chosen date matches a manual calculation from the source file |
 | 6 | ClickHouse and Grafana | The dashboard updates as events arrive, and the alert fires when you lower the temperature band |
 | 7 | Failure drills (section 10) | Each drill has a written note of what happened and why |
-| 8 | Replay controller web UI (planned) | The browser playback, checkpoint and time-zone checks in section 8.11 pass. |
+| 8 | Pipeline dashboard and replay controls (planned) | The playback, checkpoint, time-zone, service navigation and embedded-view checks in section 8.11 pass. |
 
 ## 10. Failure drills
 
