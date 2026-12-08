@@ -134,3 +134,41 @@ uv run --no-project --with boto3 --with duckdb python -m unittest discover -s te
 ```
 
 The isolated test uses the December 17 NOAA source rows to calculate expected daily statistics. It also exercises duplicate delivery, partial-day coverage, a rebuild after removing the DuckDB file, and failure on negative precipitation.
+
+## Live weather dashboard (Milestone 6)
+
+```sh
+docker compose up --build -d --wait grafana
+docker compose port grafana 3000
+```
+
+Open `/d/weather-live` on the reported loopback address. The default Grafana port is 3000; set `GRAFANA_PORT` in `.env` to change it. Viewer access is enabled locally. The dashboard polls every five seconds. Its measurement charts use UTC event timestamps and select the last hour ending at the latest available reading. The arrival-rate panel shows each wall-clock second in the last hour. Use the Milestone 2 replay controls to step a reading through the live stack.
+
+ClickHouse consumes `weather.observations.v1` in its own Kafka group. The arrival table tracks Kafka partition and offset. The measurement view deduplicates on station and event time at query time, preserving the earliest ingestion, including while background merges are pending. The rolling temperature mean covers the preceding 60 minutes, excluding the lower endpoint and ignoring null temperatures.
+
+### Temperature alert
+
+The default week has 2,016 measured temperatures ranging from −4.6 to 12.8 °C, with a median of 4.9 °C. Counting each uninterrupted streak of at least six out-of-band five-minute observations once gives:
+
+| Lower limit | Upper limit | Episodes |
+|---:|---:|---:|
+| −5 °C | 15 °C | 0 |
+| 0 °C | 15 °C | 3 |
+| **0 °C** | **12 °C** | **5** |
+
+The selected 0–12 °C band gives the demo both cold and warm excursions. Its endpoints are in band. A null, an in-band measurement, or a missing five-minute slot breaks the streak. Grafana evaluates the latest streak per station every ten seconds. A fast replay can start and finish an episode between evaluations; `weather.alert_slots` retains the event-time history for checking those episodes.
+
+To change the band for a drill, run the following command, then restore the upper limit to 12 using the same statement. The alert reevaluates existing observations against the new band.
+
+```sh
+docker compose exec -T clickhouse clickhouse-client --query \
+  "ALTER TABLE weather.temperature_band UPDATE upper_c=10 WHERE id=1 SETTINGS mutations_sync=1"
+```
+
+### Milestone 6 acceptance test
+
+```sh
+python3 -m unittest discover -s tests -p test_milestone6.py -v
+```
+
+The test provisions a separate Kafka, ClickHouse and Grafana project. It stops measurement-table merges, sends duplicates and late historical readings, queries the dashboard panels through Grafana, and checks the rule enters and leaves the firing state.

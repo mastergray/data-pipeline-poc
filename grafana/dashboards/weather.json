@@ -1,0 +1,205 @@
+{
+  "uid": "weather-live",
+  "title": "Champaign 9 SW weather",
+  "schemaVersion": 39,
+  "timezone": "utc",
+  "editable": false,
+  "refresh": "5s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Latest air temperature",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "weather-clickhouse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "editorType": "sql",
+          "queryType": "sql",
+          "rawSql": "SELECT air_temperature_c AS Temperature FROM weather.measurements WHERE station_id='54808' ORDER BY event_time DESC LIMIT 1",
+          "format": 1,
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "weather-clickhouse"
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "graphMode": "none",
+        "colorMode": "value"
+      }
+    },
+    {
+      "id": 2,
+      "title": "Rolling one-hour mean temperature",
+      "type": "barchart",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "weather-clickhouse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "editorType": "sql",
+          "queryType": "sql",
+          "rawSql": "WITH (SELECT maxOrNull(event_time) FROM weather.measurements WHERE station_id='54808') AS latest\nSELECT formatDateTime(slots.slot, '%m-%d %H:%i', 'UTC') AS `Event time (UTC)`, readings.rolling_temperature_c AS `Hourly mean`\nFROM (SELECT assumeNotNull(latest) - toIntervalMinute(number * 5) AS slot FROM numbers(12) WHERE latest IS NOT NULL) AS slots\nLEFT JOIN (SELECT event_time, rolling_temperature_c FROM weather.rolling_temperature WHERE station_id='54808' AND event_time > latest - INTERVAL 1 HOUR) AS readings\nON slots.slot = readings.event_time ORDER BY slots.slot",
+          "format": 1,
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "weather-clickhouse"
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "custom": {
+            "fillOpacity": 80
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "vertical",
+        "xField": "Event time (UTC)",
+        "xTickLabelRotation": -30,
+        "xTickLabelSpacing": 100,
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      },
+      "description": "Five-minute slots ending at the newest station observation, in UTC. Empty slots represent missing measurements."
+    },
+    {
+      "id": 3,
+      "title": "Precipitation by observation time",
+      "type": "barchart",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "weather-clickhouse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "editorType": "sql",
+          "queryType": "sql",
+          "rawSql": "WITH (SELECT maxOrNull(event_time) FROM weather.measurements WHERE station_id='54808') AS latest\nSELECT formatDateTime(slots.slot, '%m-%d %H:%i', 'UTC') AS `Event time (UTC)`, readings.precipitation_mm AS `Precipitation`\nFROM (SELECT assumeNotNull(latest) - toIntervalMinute(number * 5) AS slot FROM numbers(12) WHERE latest IS NOT NULL) AS slots\nLEFT JOIN (SELECT event_time, precipitation_mm FROM weather.measurements WHERE station_id='54808' AND event_time > latest - INTERVAL 1 HOUR) AS readings\nON slots.slot = readings.event_time ORDER BY slots.slot",
+          "format": 1,
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "weather-clickhouse"
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "lengthmm",
+          "custom": {
+            "fillOpacity": 80
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "vertical",
+        "xField": "Event time (UTC)",
+        "xTickLabelRotation": -30,
+        "xTickLabelSpacing": 100,
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      },
+      "description": "Five-minute slots ending at the newest station observation, in UTC. Empty slots represent missing measurements."
+    },
+    {
+      "id": 4,
+      "title": "Events ingested per second",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "weather-clickhouse"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "editorType": "sql",
+          "queryType": "sql",
+          "rawSql": "SELECT toStartOfSecond(ingested_at) AS time, count() AS arrivals FROM weather.arrivals FINAL\nWHERE ingested_at >= now64(6) - INTERVAL 1 HOUR GROUP BY time\nORDER BY time WITH FILL FROM toStartOfSecond(now64(6) - INTERVAL 1 HOUR) TO toStartOfSecond(now64(6)) + INTERVAL 1 SECOND STEP INTERVAL 1 SECOND",
+          "format": 0,
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "weather-clickhouse"
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 9,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      },
+      "description": "Kafka arrivals per wall-clock second in the last hour. Each sensor resend is an additional arrival."
+    }
+  ],
+  "timepicker": {
+    "hidden": true
+  }
+}

@@ -1,0 +1,41 @@
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: Weather observations
+    folder: Weather
+    interval: 10s
+    rules:
+      - uid: weather-temperature-band
+        title: Weather temperature band
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: Six consecutive five-minute observations outside the temperature band
+        data:
+          - refId: A
+            datasourceUid: weather-clickhouse
+            relativeTimeRange: {from: 3600, to: 0}
+            model:
+              refId: A
+              editorType: sql
+              queryType: sql
+              format: 1
+              rawSql: >
+                SELECT station_id, toFloat64(argMax(outside_streak, event_time)) AS streak
+                FROM weather.alert_slots GROUP BY station_id
+          - refId: C
+            datasourceUid: __expr__
+            relativeTimeRange: {from: 0, to: 0}
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              datasource: {type: __expr__, uid: __expr__}
+              conditions:
+                - type: query
+                  evaluator: {type: gt, params: [5]}
+                  operator: {type: and}
+                  query: {params: [C]}
+                  reducer: {type: last}

@@ -2,7 +2,7 @@
 
 A local proof of concept that runs a batch ELT pipeline and a real-time pipeline side by side on one dataset, using the tools a production team would use.
 
-Milestones 1–5 passed the combined nine-test suite. The daily report matched all 288 NOAA source readings for December 17, 2006 and rebuilt identically from raw data. Milestones 6 and 7 remain in design.
+Milestones 1–6 passed the combined ten-test suite. The daily report matched all 288 NOAA source readings for December 17, 2006 and rebuilt identically from raw data. Milestone 6 adds the live dashboard and temperature alert. Milestone 7 covers the failure drills in section 10.
 
 ## 1. Goals
 
@@ -78,7 +78,7 @@ All services run in one Docker Compose project on a shared network. Configuratio
 
 Notes:
 
-- ClickHouse's native port defaults to 9000, which clashes with MinIO. Expose only its HTTP port 8123 to the host.
+- ClickHouse's native port defaults to 9000, which clashes with MinIO. Bind its HTTP port to loopback. The host ports for ClickHouse and Grafana can be overridden with `CLICKHOUSE_HTTP_PORT` and `GRAFANA_PORT`.
 - Run Airflow in standalone mode for the POC. A production deployment splits it into separate components.
 - Allow about 8 GB of memory for Docker with everything running. Milestones 1 to 3 need much less.
 
@@ -267,7 +267,7 @@ Created by `clickhouse/init/01_tables.sql`:
 
 - A Kafka engine table reading `weather.observations.v1` as `JSONEachRow`, consumer group `clickhouse`.
 - A `ReplacingMergeTree` table `weather_observations`, ordered by `(station_id, event_time)`, so duplicates collapse.
-- A materialized view that moves rows from the Kafka table into `weather_observations`.
+- Two materialized views carry Kafka records through `weather.arrivals` into `weather_observations`. The arrival table identifies each record by partition and offset.
 - A view over `weather_observations FINAL` returns one reading per station and event time even before background merges. Use it for all measurement panels, temperature alerts and daily weather comparisons. Calculate the rolling one-hour average over this view on event time.
 - Count ingestion throughput separately at arrival time so the events-per-second panel includes resends.
 
@@ -277,9 +277,9 @@ Provisioned from files, so the dashboard exists on first start.
 
 - Data source: ClickHouse.
 - Panels: latest air temperature, rolling one-hour mean temperature, precipitation by observation time, events ingested per second.
-- Calibrate the configurable temperature alert band from the default replay week. Inspect the measured temperature distribution and count distinct alert episodes for each candidate band. Select and document the lower and upper bounds and the observed episode count.
+- The configurable band is 0 through 12 °C inclusive. The default week has five distinct episodes outside this band across 2,016 readings. The README records the alternative bands and their episode counts.
 - Evaluate the alert per station in event-time order. An episode starts on the sixth consecutive five-minute slot with temperature outside the band. An in-band reading, null temperature or missing slot breaks the streak.
-- Because event time is historical, set the dashboard time range from the newest event time in the table, not from "now".
+- The two historical charts end at the latest event time for station 54808. The throughput chart covers the last wall-clock hour. Grafana refreshes the panels every five seconds and evaluates the alert every ten seconds.
 
 ## 9. Milestones
 
@@ -332,4 +332,3 @@ Run these once the pipeline works. For each, predict the result first, then chec
 ## 12. Validation pending
 
 - Measure the weekly disk footprint after building the services and running the default replay.
-- Set the numeric temperature thresholds from the first week using the calibration procedure in section 8.10.

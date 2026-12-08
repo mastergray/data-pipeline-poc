@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: Weather
+    folder: Weather
+    type: file
+    options:
+      path: /opt/weather-dashboards
