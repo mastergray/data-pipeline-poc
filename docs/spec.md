@@ -4,7 +4,7 @@ A local proof of concept that runs a batch ELT pipeline and a real-time pipeline
 
 Milestones 1–6 passed the combined ten-test suite. The daily report matched all 288 NOAA source readings for December 17, 2006 and rebuilt identically from raw data. Milestone 6 adds the live dashboard and temperature alert. All 14 Milestone 7 failure drills have been verified against isolated Compose stacks. The [drill record](failure-drills.md) documents predictions, observed results and recovery checks.
 
-Milestone 8 is planned. It adds one local dashboard for controlling NOAA replay, viewing observation times in the browser’s time zone and accessing pipeline services.
+Milestone 8 adds one local dashboard for controlling NOAA replay, viewing observation times in the browser’s time zone and accessing pipeline services.
 
 ## 1. Goals
 
@@ -59,7 +59,7 @@ Consequences for the design:
 
 - Raw files are partitioned by **event date**, so transforms can work a day at a time.
 - Airflow runs on the wall clock. The transform DAG runs hourly and rebuilds from whatever raw data exists. It is not tied to a simulated "today".
-- Treat dataset timestamps as UTC for the POC. Time zone handling is a stretch goal.
+- Treat dataset timestamps as UTC for the POC. The replay controller also displays observation times in the browser’s local zone.
 
 ## 5. Services
 
@@ -71,6 +71,7 @@ All services run in one Docker Compose project on a shared network. Configuratio
 | `kafka-ui` | Redpanda Console | Browse topics and consumer lag | 8081 |
 | `gateway` | build `./gateway` | HTTP ingest, produces to Kafka | 8000 |
 | `mock-sensor` | build `./mock_sensor` | Replays the dataset to the gateway | none |
+| `dashboard` | build `./dashboard` | Service directory, embedded views and replay controls | 8180 (overridable via `DASHBOARD_PORT`) |
 | `raw-sink` | build `./raw_sink` | Consumes the topic, writes Parquet | none |
 | `minio` | build `./minio` | S3-compatible object storage | 9000, 9001 |
 | `postgres` | `postgres` | Reference data source | 5432 |
@@ -283,7 +284,7 @@ Provisioned from files, so the dashboard exists on first start.
 - Evaluate the alert per station in event-time order. An episode starts on the sixth consecutive five-minute slot with temperature outside the band. An in-band reading, null temperature or missing slot breaks the streak.
 - The two historical charts end at the latest event time for station 54808. The throughput chart covers the last wall-clock hour. Grafana refreshes the panels every five seconds and evaluates the alert every ten seconds.
 
-### 8.11 Pipeline dashboard and replay controls (planned)
+### 8.11 Pipeline dashboard and replay controls
 
 Serve one loopback-accessible dashboard for the active Compose project. Include the replay controller as a destination in both dashboard modes. The page and CLI share the sensor’s replay state, serialized delivery loop and durable checkpoints. Refreshing the page shows the current state. Playback continues if the browser closes.
 
@@ -334,7 +335,7 @@ Each milestone ends with a check you can run.
 | 5 | dbt models and `transform_weather` | `dbt build` passes, and `mart_daily_weather` for a chosen date matches a manual calculation from the source file |
 | 6 | ClickHouse and Grafana | The dashboard updates as events arrive, and the alert fires when you lower the temperature band |
 | 7 | Failure drills (section 10) | Each drill has a written note of what happened and why |
-| 8 | Pipeline dashboard and replay controls (planned) | The playback, checkpoint, time-zone, service navigation and embedded-view checks in section 8.11 pass. |
+| 8 | Pipeline dashboard and replay controls | The playback, checkpoint, time-zone, service navigation and embedded-view checks in section 8.11 pass. |
 
 ## 10. Failure drills
 

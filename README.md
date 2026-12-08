@@ -2,6 +2,19 @@
 
 Replay NOAA station observations through Kafka into live ClickHouse dashboards and daily weather reports built with dbt and DuckDB. The [specification and milestones](docs/spec.md) describe the design. See the [diagram guide](docs/pipeline-diagrams.md) or [diagram PDF](docs/pipeline-diagrams.pdf) for the subsystem flows.
 
+## Open the pipeline dashboard
+
+With the station file and `.env` in place (see the setup sections below), start the stack and open the [local dashboard](http://localhost:8180). To use another port, set `DASHBOARD_PORT` in `.env`.
+
+```sh
+docker compose up --build -d
+docker compose port dashboard 8080
+```
+
+**Links** opens individual tools. **View all** loads the replay controller, Grafana, Redpanda Console, Airflow, ClickHouse and gateway API docs together. MinIO opens in its own tab because its console blocks embedding. Each service handles its own sign-in. The database connection details and raw-sink log command are below the directory.
+
+Open **Replay controller** to select a UTC window and a speed in readings per second. **Start new replay** starts at the beginning of that window using a fresh checkpoint. **Stop** pauses after the current delivery attempt. **Resume** continues automatically, and **Step** sends one pending observation. Closing the page leaves playback running. The timestamps show browser-local and UTC dates. A checkpoint created before Milestone 8 shows its last acknowledged time after the next successful delivery. The active window in Airflow still comes from `START_DATE` and `END_DATE` in Compose.
+
 ## Development status
 
 The local stack supports replay, raw storage, daily reports and live monitoring. The [Milestone 7 drill record](docs/failure-drills.md) covers outage recovery, repeated week-long replays, and the difference between Kafka arrivals and distinct weather observations.
@@ -174,3 +187,14 @@ python3 -m unittest discover -s tests -p test_milestone6.py -v
 ```
 
 The test provisions a separate Kafka, ClickHouse and Grafana project. It stops measurement-table merges, sends duplicates and late historical readings, queries the dashboard panels through Grafana, and checks the rule enters and leaves the firing state.
+
+
+## Milestone 8 browser acceptance test
+
+Run with Docker Compose and Chromium available. The test uses Google Chrome from the system path when installed. For Playwright-managed Chromium, install it first with `uv run --no-project --with playwright playwright install chromium`.
+
+```sh
+uv run --no-project --with playwright python -m unittest discover -s tests -p test_milestone8.py -v
+```
+
+The browser opens the service interfaces in an isolated Compose project and drives the sensor through its dashboard. The test compares acknowledged observations with Kafka offsets and CLI status, exercises recovery, and checks winter and summer observation times.

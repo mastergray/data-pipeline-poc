@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Weather pipeline</title>
+    <link rel="stylesheet" href="/ui.css" />
+    <script src="/dashboard.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div>
+          <p class="context">Champaign 9 SW · NOAA</p>
+          <h1>Weather pipeline</h1>
+        </div>
+        <nav aria-label="Dashboard view">
+          <button id="links" aria-pressed="true">Links</button
+          ><button id="all" aria-pressed="false">View all</button>
+        </nav>
+      </header>
+      <section id="services" aria-label="Pipeline services"></section>
+      <details>
+        <summary>Database connection and raw sink logs</summary>
+        <dl>
+          <dt>PostgreSQL</dt>
+          <dd id="db"></dd>
+          <dt>Raw sink</dt>
+          <dd><code>docker compose logs -f raw-sink</code></dd>
+        </dl>
+      </details>
+      <p role="alert" hidden></p>
+    </main>
+  </body>
+</html>

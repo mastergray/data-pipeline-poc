@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import random
 import time
+from uuid import uuid4
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
@@ -35,18 +36,29 @@ def probability(name):
 
 
 class Replay:
-    def __init__(self, state_dir=Path("/state")):
+    def __init__(self, state_dir=Path("/state"), new_window=None):
         self.source = Path(os.environ["SOURCE_FILE"])
         start = boundary(os.getenv("START_DATE", "2006-12-17"))
         end_text = os.getenv("END_DATE", "2006-12-24")
         end = boundary(end_text) if end_text else None
         if end and end <= start:
             raise ValueError("END_DATE must be later than START_DATE")
-        self.start, self.end = start, end
+        identity = [str(self.source), start, end, os.getenv("REPLAY_ID", "default")]
+        key = sha256(json.dumps(identity).encode()).hexdigest()
+        self.state_dir = state_dir
+        self.active_file = state_dir / (key + ".active")
+        self.window = {"start": os.getenv("START_DATE", "2006-12-17"), "end": end_text, "key": key}
+        if new_window is not None:
+            self.window = {**new_window, "key": uuid4().hex}
+        elif self.active_file.exists():
+            self.window = json.loads(self.active_file.read_text())
+        self.start = boundary(self.window["start"])
+        self.end = boundary(self.window["end"]) if self.window["end"] else None
+        if self.end and self.end <= self.start:
+            raise ValueError("Window end must follow its start")
         self.source_version = None
         self.refresh()
-        identity = [str(self.source), start, end, os.getenv("REPLAY_ID", "default")]
-        self.checkpoint = state_dir / (sha256(json.dumps(identity).encode()).hexdigest() + ".json")
+        self.checkpoint = state_dir / (self.window["key"] + ".json")
         self.state = {"cursor": 0, "held": [], "ready": []}
         if self.checkpoint.exists():
             self.state = json.loads(self.checkpoint.read_text())
@@ -109,7 +121,9 @@ class Replay:
     def status(self):
         row = self.next_row()
         return {"state": ("paused" if self.paused else "running") if row else "complete",
-                "rate": self.rate, "next_event_time": stamp(row[1]) if row else None, "error": self.error}
+                "rate": self.rate, "window_start": self.window["start"], "window_end": self.window["end"],
+                "replay_key": self.window["key"], "last_event_time": self.state.get("last_event_time"),
+                "next_event_time": stamp(row[1]) if row else None, "error": self.error}
 
     def send(self):
         self.refresh()
@@ -136,6 +150,7 @@ class Replay:
             self.due = time.monotonic() + self.backoff
             self.backoff = min(30, self.backoff * 2)
             return {"delivered": False, "http_status": code, **self.status()}, code
+        self.state["last_event_time"] = event_time
         self.state["ready"].pop(0)
         self.prepare()
         self.save()
@@ -171,6 +186,26 @@ class Control(BaseHTTPRequestHandler):
     def do_POST(self):
         replay = self.server.replay
         path = urlsplit(self.path)
+        if path.path == "/start":
+            if replay.status()["state"] == "running":
+                return self.reply(409, {"error": "Stop playback before starting a new replay"})
+            params = parse_qs(path.query, keep_blank_values=True)
+            try:
+                rate = positive(params.get("rate", [replay.rate])[0])
+                window = {key: params[key][0] for key in ("start", "end")}
+                fresh = Replay(replay.state_dir, new_window=window)
+                if not fresh.next_row():
+                    raise ValueError("No observations in this window")
+            except (KeyError, ValueError) as exc:
+                return self.reply(400, {"error": str(exc)})
+            fresh.rate = rate
+            fresh.paused = False
+            fresh.save()
+            temp = fresh.active_file.with_suffix(".pending")
+            temp.write_text(json.dumps(fresh.window))
+            temp.replace(fresh.active_file)
+            self.server.replay = fresh
+            return self.reply(200, fresh.status())
         if path.path == "/pause":
             replay.paused = True
         elif path.path == "/resume":
@@ -196,12 +231,14 @@ class Control(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     replay = Replay()
     replay.save()
-    with HTTPServer(("127.0.0.1", 8100), Control) as server:
+    with HTTPServer(("0.0.0.0", 8100), Control) as server:
         server.replay = replay
         while True:
+            replay = server.replay
             active = not replay.paused and replay.next_row() is not None
             server.timeout = min(.5, max(0, replay.due - time.monotonic())) if active else .5
             server.handle_request()
+            replay = server.replay
             now = time.monotonic()
             if not replay.paused and replay.next_row() and now >= replay.due:
                 _, code = replay.send()

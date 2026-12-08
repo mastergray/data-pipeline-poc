@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Replay controller · Weather pipeline</title>
+    <link rel="stylesheet" href="/ui.css" />
+    <script src="/replay.js" defer></script>
+  </head>
+  <body>
+    <main class="controller">
+      <header>
+        <div>
+          <a href="/" class="context" target="_top">Weather pipeline</a>
+          <h1>Replay controller</h1>
+        </div>
+        <strong data-state>Connecting</strong>
+      </header>
+      <div class="observations">
+        <section>
+          <h2>Next observation</h2>
+          <p data-next>—</p>
+        </section>
+        <section>
+          <h2>Last acknowledged</h2>
+          <p data-last>—</p>
+        </section>
+      </div>
+      <p role="alert" hidden></p>
+      <section class="controls">
+        <label
+          >Speed <span>(readings/s)</span
+          ><input id="rate" type="number" step="any" min="0" required
+        /></label>
+        <div class="actions">
+          <button data-command="resume">Resume</button
+          ><button data-command="pause">Stop</button
+          ><button data-command="step">Step</button>
+        </div>
+      </section>
+      <section class="window">
+        <h2>Replay window</h2>
+        <p id="active-window"></p>
+        <div class="bounds">
+          <label
+            >Window start (UTC)<input type="datetime-local" id="start" required
+          /></label>
+          <label
+            >Window end (UTC)<input type="datetime-local" id="end"
+          /></label>
+        </div>
+        <button data-command="start">Start new replay</button>
+      </section>
+    </main>
+  </body>
+</html>
