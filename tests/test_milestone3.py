@@ -115,6 +115,19 @@ c.close()
                     "2006-12-17/p0-o0.parquet", "2006-12-18/p0-o1.parquet",
                     "2006-12-18/p1-o0.parquet", "2006-12-18/p0-o3.parquet"])
                 self.assertEqual(keys(), expected)
+                def version_counts():
+                    counts = {}
+                    pages = s3.get_paginator("list_object_versions").paginate(
+                        Bucket="lake", Prefix="raw/weather_observations/"
+                    )
+                    for page in pages:
+                        for version in page.get("Versions", []):
+                            key = version["Key"]
+                            counts[key] = counts.get(key, 0) + 1
+                    return counts
+
+                versions_before_rewind = version_counts()
+                self.assertEqual(sum(versions_before_rewind.values()), len(expected) + 1)
                 compose("stop", "raw-sink")
                 compose("exec", "-T", "kafka", "/opt/kafka/bin/kafka-consumer-groups.sh",
                         "--bootstrap-server", "localhost:9092", "--group", "raw-sink", "--topic",
@@ -123,6 +136,9 @@ c.close()
                 compose("start", "raw-sink")
                 eventually(offsets, [4, 1])
                 self.assertEqual(keys(), expected)
+                self.assertEqual(version_counts(), {
+                    key: count + 1 for key, count in versions_before_rewind.items()
+                })
                 for key in keys():
                     target = work / key
                     target.parent.mkdir(parents=True, exist_ok=True)

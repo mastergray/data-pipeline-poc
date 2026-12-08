@@ -4,6 +4,8 @@ Replay NOAA station observations through Kafka into live ClickHouse dashboards a
 
 ## Development status
 
+The local stack supports replay, raw storage, daily reports and live monitoring. The [Milestone 7 drill record](docs/failure-drills.md) covers outage recovery, repeated week-long replays, and the difference between Kafka arrivals and distinct weather observations.
+
 Milestone 1 defines Kafka, Redpanda Console, MinIO and PostgreSQL. Two one-shot Compose jobs provision the Kafka topic and the versioned lake bucket. PostgreSQL loads the station seed on first initialization of its data volume. The MinIO container builds from a pinned community source release.
 
 ## Start Milestone 1
@@ -58,7 +60,7 @@ Set replay options in `.env` and rerun `docker compose up -d mock-sensor` to app
 python3 -m unittest discover -s tests -p test_milestone2.py -v
 ```
 
-This test creates a disposable Compose project with a short fixture derived from the NOAA station file. It reads an actual Kafka record, interrupts and restarts the isolated broker, checks the sensor checkpoint across a restart, corrects an invalid measurement and verifies a missing observation reaches Kafka as JSON null. It removes its own containers and volumes afterward.
+This test creates a disposable Compose project with a short fixture derived from the NOAA station file. It reads an actual Kafka record, interrupts and restarts the isolated broker, checks the sensor checkpoint across a restart, corrects an invalid station and measurement, and verifies a missing observation reaches Kafka as JSON null. A test proxy drops a confirmed response so the retry can be checked against the original event ID. It removes its own containers and volumes afterward.
 
 ## Start Milestone 3
 
@@ -79,7 +81,7 @@ With the local MinIO credentials exported as in Milestone 1, run:
 uv run --no-project --with boto3 --with duckdb python -m unittest discover -s tests -p test_milestone3.py -v
 ```
 
-The test creates its own Kafka and MinIO volumes. It interrupts the sink after one object write, appends another arrival, restarts the sink, and rewinds the consumer group. DuckDB reads the current Parquet objects downloaded from the test bucket and checks values, duplicates, nulls, dates and offsets. A final drill expires a required offset and verifies that recovery stops.
+The test creates its own Kafka and MinIO volumes. It interrupts the sink after one object write, appends another arrival, restarts the sink, and rewinds the consumer group. DuckDB reads the current Parquet objects downloaded from the test bucket and checks values, duplicates, nulls, dates and offsets. The test also counts all retained object versions before and after the rewind. A final drill expires a required offset and verifies that recovery stops.
 
 ## Start Milestone 4
 

@@ -2,7 +2,7 @@
 
 A local proof of concept that runs a batch ELT pipeline and a real-time pipeline side by side on one dataset, using the tools a production team would use.
 
-Milestones 1–6 passed the combined ten-test suite. The daily report matched all 288 NOAA source readings for December 17, 2006 and rebuilt identically from raw data. Milestone 6 adds the live dashboard and temperature alert. Milestone 7 covers the failure drills in section 10.
+Milestones 1–6 passed the combined ten-test suite. The daily report matched all 288 NOAA source readings for December 17, 2006 and rebuilt identically from raw data. Milestone 6 adds the live dashboard and temperature alert. All 14 Milestone 7 failure drills have been verified against isolated Compose stacks. The [drill record](failure-drills.md) documents predictions, observed results and recovery checks.
 
 ## 1. Goals
 
@@ -297,7 +297,7 @@ Each milestone ends with a check you can run.
 
 ## 10. Failure drills
 
-Run these once the pipeline works. For each, predict the result first, then check.
+The [completed drill record](failure-drills.md) includes predictions and observed results for each scenario.
 
 1. **Kill the raw sink mid-batch and restart it.** Interrupt a flush after its first Parquet write and before offset commit. After restart, verify the sink used the saved ranges, current files contain each source partition and offset exactly once, and the marts contain no duplicate readings.
 2. **Stop the raw sink for ten minutes while the sensor runs.** Watch consumer lag grow in Redpanda Console, then drain after restart.

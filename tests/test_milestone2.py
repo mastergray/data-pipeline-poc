@@ -22,6 +22,10 @@ class ReplayAcceptance(unittest.TestCase):
             # Deliberately malformed sensor measurement, followed by a missing value.
             fixture.write_text("\n".join([*rows[:2], rows[2].replace("11.4", "bad"),
                                            rows[3].replace("11.5", "-9999.0")]) + "\n")
+            valid_fixture = fixture.read_text()
+            fixture.write_text(valid_fixture.replace("54808", "NULL", 1))
+            proxy = Path(tmp) / "delivery_proxy.py"
+            proxy.write_bytes((ROOT / "tests/fixtures/delivery_proxy.py").read_bytes())
             override = Path(tmp) / "compose.yml"
             override.write_text(f"""
 services:
@@ -29,9 +33,11 @@ services:
     ports: !reset []
   gateway:
     ports: !override ["127.0.0.1::8000"]
+    volumes: ["{tmp}:/fixture:ro"]
   mock-sensor:
     environment:
       SOURCE_FILE: /fixture/observations.txt
+      GATEWAY_URL: http://gateway:8101
       START_PAUSED: "true"
       DUPLICATE_RATE: "0"
       LATE_RATE: "0"
@@ -52,7 +58,21 @@ services:
                 return json.loads(run("./scripts/replayctl", *args).stdout)
             try:
                 compose("up", "-d", "--build", "--wait", "mock-sensor")
-                self.assertEqual(ctl("status")["next_event_time"], "2006-12-17T00:00:00Z")
+                compose("exec", "-d", "gateway", "python", "/fixture/delivery_proxy.py")
+                pending = ctl("status")["next_event_time"]
+                self.assertEqual(pending, "2006-12-17T00:00:00Z")
+                rejected = json.loads(run("./scripts/replayctl", "step", check=False).stdout)
+                self.assertEqual(rejected["http_status"], 422)
+                self.assertEqual(rejected["next_event_time"], pending)
+                self.assertIn("HTTP 422", compose("logs", "mock-sensor"))
+
+                fixture.write_text(valid_fixture)
+                drop_response = Path(tmp) / "drop-response"
+                drop_response.touch()
+                unconfirmed = json.loads(run("./scripts/replayctl", "step", check=False).stdout)
+                self.assertEqual(unconfirmed["http_status"], 503)
+                self.assertEqual(unconfirmed["next_event_time"], pending)
+                drop_response.unlink()
                 self.assertTrue(ctl("step")["delivered"])
                 compose("restart", "mock-sensor")
                 compose("up", "-d", "--wait", "mock-sensor")
@@ -98,7 +118,12 @@ services:
                 self.assertEqual(ctl("pause")["state"], "complete")
                 records = compose("exec", "-T", "kafka", "/opt/kafka/bin/kafka-console-consumer.sh",
                                   "--bootstrap-server", "localhost:9092", "--topic", "weather.observations.v1",
-                                  "--from-beginning", "--max-messages", "4", "--timeout-ms", "10000")
-                self.assertIsNone(json.loads(records.splitlines()[-1])["air_temperature_c"])
+                                  "--from-beginning", "--max-messages", "5", "--timeout-ms", "10000")
+                arrivals = [json.loads(line) for line in records.splitlines()]
+                self.assertEqual(len(arrivals), 5)
+                self.assertEqual(arrivals[0]["event_id"], arrivals[1]["event_id"])
+                self.assertEqual(len({row["event_id"] for row in arrivals}), 4)
+                self.assertTrue(all(row["station_id"] == "54808" for row in arrivals))
+                self.assertIsNone(arrivals[-1]["air_temperature_c"])
             finally:
                 compose("down", "-v", "--rmi", "local", "--remove-orphans")
