@@ -2,7 +2,7 @@
 
 A local proof of concept that runs a batch ELT pipeline and a real-time pipeline side by side on one dataset, using the tools a production team would use.
 
-Milestones 1 and 2 passed the combined six-test suite. The live stack delivered the first NOAA observation to Redpanda Console. Milestones 3–7 remain in design.
+Milestones 1–3 passed the combined seven-test suite. DuckDB verified the live NOAA observation in raw Parquet, and the isolated recovery drill verified current-file coverage after a crash and offset reset. Milestones 4–7 remain in design.
 
 ## 1. Goals
 
@@ -201,9 +201,9 @@ For a first-arrival demonstration, use a fresh Compose project with its own empt
 
 ### 8.4 Raw sink (`raw_sink/sink.py`)
 
-- Consumer group `raw-sink`, auto-commit off, `auto.offset.reset=earliest`.
+- Consumer group `raw-sink`, manual commits. On first use, explicitly assign each partition at its earliest available offset. For an established checkpoint, fail on missing offsets so recovery can report the unavailable range.
 - Buffers messages and flushes when it has 5,000 messages or 30 seconds have passed, whichever is first.
-- Before writing any Parquet files, durably records each participating partition’s start offset and exclusive end offset. Keeps these boundaries for offset resets. On flush, groups records by partition and event date and writes one Parquet file per group:
+- Before writing any Parquet files, the sink uses a SQLite transaction on the `raw-sink-state` volume to record each participating partition’s start offset and exclusive end offset. Keeps these boundaries for offset resets. On flush, groups records by partition and event date and writes one Parquet file per group:
 
 ```
 s3://lake/raw/weather_observations/event_date=YYYY-MM-DD/p{partition}-o{first_offset}.parquet

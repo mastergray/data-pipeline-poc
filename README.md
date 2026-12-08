@@ -59,3 +59,24 @@ python3 -m unittest discover -s tests -p test_milestone2.py -v
 ```
 
 This test creates a disposable Compose project with a short fixture derived from the NOAA station file. It reads an actual Kafka record, interrupts and restarts the isolated broker, checks the sensor checkpoint across a restart, corrects an invalid measurement and verifies a missing observation reaches Kafka as JSON null. It removes its own containers and volumes afterward.
+
+## Start Milestone 3
+
+```sh
+docker compose up --build -d raw-sink
+docker compose logs -f raw-sink
+```
+
+The sink consumes existing and new observations from `weather.observations.v1`. It flushes after 5,000 records or 30 seconds from the first buffered record. In MinIO Console, open `lake/raw/weather_observations/` and select a UTC event date. Each Parquet row retains its original event fields and adds the Kafka partition and offset. Replayed observations with the same event ID remain separate arrivals.
+
+Keep the `raw-sink-state` volume with the Kafka and MinIO volumes. It stores the SQLite journal of original batch boundaries. The single sink instance reads all three partitions and commits offsets to the `raw-sink` group. Stop it before resetting that group. On restart it reuses recorded boundaries and object keys. A required range that has expired from Kafka stops recovery and identifies the affected partition in the logs.
+
+## Milestone 3 acceptance test
+
+With the local MinIO credentials exported as in Milestone 1, run:
+
+```sh
+uv run --no-project --with boto3 --with duckdb python -m unittest discover -s tests -p test_milestone3.py -v
+```
+
+The test creates its own Kafka and MinIO volumes. It interrupts the sink after one object write, appends another arrival, restarts the sink, and rewinds the consumer group. DuckDB reads the current Parquet objects downloaded from the test bucket and checks values, duplicates, nulls, dates and offsets. A final drill expires a required offset and verifies that recovery stops.

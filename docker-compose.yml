@@ -67,6 +67,19 @@ services:
       <<: *health
       test: ["CMD", "python", "control.py", "status"]
 
+  raw-sink:
+    build: ./raw_sink
+    depends_on:
+      kafka-init: {condition: service_completed_successfully}
+      minio-init: {condition: service_completed_successfully}
+    environment:
+      KAFKA_BROKERS: kafka:29092
+      MINIO_ENDPOINT: http://minio:9000
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-weatheradmin}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
+      AWS_DEFAULT_REGION: us-east-1
+    volumes: [raw-sink-state:/state]
+
   kafka-ui:
     image: docker.redpanda.com/redpandadata/console:v3.15.0
     depends_on:
@@ -120,5 +133,6 @@ services:
 volumes:
   kafka-data:
   replay-state:
+  raw-sink-state:
   postgres-data:
   minio-data:
