@@ -2,7 +2,7 @@
 
 A local proof of concept that runs a batch ELT pipeline and a real-time pipeline side by side on one dataset, using the tools a production team would use.
 
-Status: design only. Nothing here has been built or run yet. Image versions are not pinned; pin the current stable release of each when you write the Compose file.
+Milestone 1 passed all four acceptance tests against the running Compose services. Later milestones remain in design.
 
 ## 1. Goals
 
@@ -70,7 +70,7 @@ All services run in one Docker Compose project on a shared network. Configuratio
 | `gateway` | build `./gateway` | HTTP ingest, produces to Kafka | 8000 |
 | `mock-sensor` | build `./mock_sensor` | Replays the dataset to the gateway | none |
 | `raw-sink` | build `./raw_sink` | Consumes the topic, writes Parquet | none |
-| `minio` | `minio/minio` | S3-compatible object storage | 9000, 9001 |
+| `minio` | build `./minio` | S3-compatible object storage | 9000, 9001 |
 | `postgres` | `postgres` | Reference data source | 5432 |
 | `airflow` | build `./airflow` | Scheduler and UI, with dbt and DuckDB installed | 8080 |
 | `clickhouse` | `clickhouse/clickhouse-server` | Real-time store | 8123 |

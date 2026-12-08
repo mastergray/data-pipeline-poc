@@ -1,0 +1,8 @@
+{
+  "Rules": [{
+    "ID": "expire-superseded-versions",
+    "Status": "Enabled",
+    "Filter": {"Prefix": ""},
+    "NoncurrentVersionExpiration": {"NoncurrentDays": 7}
+  }]
+}

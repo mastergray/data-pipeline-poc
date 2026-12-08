@@ -4,17 +4,23 @@ Replay NOAA station observations through Kafka into live ClickHouse dashboards a
 
 ## Development status
 
-The repository contains the project scaffold and Milestone 1 acceptance tests. The Compose file is a placeholder. The component directories follow the planned implementation layout.
+Milestone 1 defines Kafka, Redpanda Console, MinIO and PostgreSQL. Two one-shot Compose jobs provision the Kafka topic and the versioned lake bucket. PostgreSQL loads the station seed on first initialization of its data volume. The MinIO container builds from a pinned community source release.
+
+## Start Milestone 1
+
+Copy `.env.example` to `.env` on first setup and assign both passwords (at least eight characters for MinIO). The published ports bind to loopback. Start the stack from this directory:
+
+```sh
+docker compose up --build -d
+docker compose wait kafka-init minio-init
+docker compose ps -a
+```
+
+The two init jobs should exit with status 0 and the four services should report healthy. Redpanda Console is available on port 8081, MinIO Console on 9001. Named volumes preserve data across `docker compose down` and subsequent starts.
 
 ## Milestone 1 acceptance tests
 
-From the repository root, run:
-
-```sh
-python3 -m unittest discover -s tests -v
-```
-
-Before implementation, the suite reports the four missing Compose services. Once Milestone 1 is implemented, copy .env.example to .env, set local passwords, and start the four services with Docker Compose. Wait for startup initialization to finish. Install the AWS CLI for the MinIO checks and supply its credentials in the test shell:
+Run the tests with Python 3 and the AWS CLI installed on the host. Supply the local MinIO credentials in the test shell:
 
 ```sh
 set -a
