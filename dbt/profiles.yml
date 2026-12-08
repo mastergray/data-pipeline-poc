@@ -1,0 +1,18 @@
+weather:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: "{{ env_var('WEATHER_DB_PATH', '/opt/airflow/weather.duckdb') }}"
+      threads: 1
+      extensions: [httpfs]
+      settings:
+        TimeZone: UTC
+      secrets:
+        - type: s3
+          key_id: "{{ env_var('AWS_ACCESS_KEY_ID') }}"
+          secret: "{{ env_var('AWS_SECRET_ACCESS_KEY') }}"
+          region: "{{ env_var('AWS_DEFAULT_REGION', 'us-east-1') }}"
+          endpoint: "{{ env_var('MINIO_ENDPOINT').split('://')[1] }}"
+          use_ssl: "{{ env_var('MINIO_ENDPOINT').startswith('https://') | as_bool }}"
+          url_style: path

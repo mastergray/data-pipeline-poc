@@ -101,7 +101,12 @@ services:
       AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-weatheradmin}
       AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
       AWS_DEFAULT_REGION: us-east-1
-    volumes: [airflow-home:/opt/airflow]
+      START_DATE: ${START_DATE:-2006-12-17}
+      END_DATE: ${END_DATE-2006-12-24}
+    volumes:
+      - airflow-home:/opt/airflow
+      - ./dbt:/opt/weather-dbt:ro
+      - ./data:/data:ro
     healthcheck:
       <<: *health
       test:

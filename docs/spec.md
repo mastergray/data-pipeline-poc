@@ -2,7 +2,7 @@
 
 A local proof of concept that runs a batch ELT pipeline and a real-time pipeline side by side on one dataset, using the tools a production team would use.
 
-Milestones 1–4 passed the combined eight-test suite. Airflow publishes dated station snapshots to MinIO. The same-date rerun check verified one current Parquet file with refreshed PostgreSQL data and a new asset event. Milestones 5–7 remain in design.
+Milestones 1–5 passed the combined nine-test suite. The daily report matched all 288 NOAA source readings for December 17, 2006 and rebuilt identically from raw data. Milestones 6 and 7 remain in design.
 
 ## 1. Goals
 
@@ -248,7 +248,7 @@ s3://lake/raw/reference/{table}/snapshot_date=YYYY-MM-DD/{table}.parquet
 
 ### 8.8 dbt models (dbt-duckdb)
 
-DuckDB reads Parquet from MinIO through its S3 support. The database file lives on a volume.
+DuckDB reads Parquet from MinIO through its S3 support. Airflow builds a temporary database on its volume. After all dbt tests pass, it publishes the Parquet export and replaces the local copy at `/opt/airflow/weather.duckdb`.
 
 | Layer | Model | What it does |
 |---|---|---|
@@ -259,7 +259,7 @@ DuckDB reads Parquet from MinIO through its S3 support. The database file lives 
 
 For each variable report observed and missing five-minute slots within the selected replay window. An all-missing day's statistic is null. A valid zero counts as observed. Test unique event IDs, one row per station and day, exactly one station match, nonnegative precipitation and observed plus missing equal to expected slots (288 per full UTC day).
 
-Export the marts to `s3://lake/marts/` as Parquet as well, so they can be read without DuckDB.
+The daily report is available as `s3://lake/marts/mart_daily_weather.parquet`. Each successful full rebuild replaces that object.
 
 ### 8.9 ClickHouse
 

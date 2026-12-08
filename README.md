@@ -110,3 +110,27 @@ uv run --no-project --with boto3 --with duckdb python -m unittest discover -s te
 ```
 
 The test uses a disposable Compose project. It adds a station only to its isolated PostgreSQL instance, clears the completed Airflow task, and checks the replacement Parquet file, MinIO versions and asset events.
+
+## Build the daily weather report (Milestone 5)
+
+```sh
+docker compose up --build -d --wait airflow
+docker compose exec -T airflow airflow dags trigger transform_weather --run-id demo-weather
+docker compose exec -T airflow airflow dags state transform_weather demo-weather
+```
+
+Use a new run ID for each manual invocation. The DAG also runs hourly and when a successful station snapshot emits its asset. For a short demo, wait for the raw sink to commit the last reading before triggering the report. If the first station snapshot is pending, Airflow skips that build and tries again on its next trigger.
+
+Read `marts/mart_daily_weather.parquet` from the MinIO lake bucket. The local DuckDB copy is `/opt/airflow/weather.duckdb` in the Airflow volume. Each build reads the latest station snapshot and deduplicates raw arrivals by event ID, keeping the earliest ingestion. Each station gets a report for every UTC day with a five-minute slot inside the configured replay window, including days with no arrivals. The report gives observed and missing slots separately for temperature and precipitation. A valid zero contributes to the result; an entirely missing measure yields null.
+
+The DAG builds and tests a temporary DuckDB database before publishing the report. A failed dbt check leaves the previous report available. Update Airflow and the mock sensor together after changing `START_DATE` or `END_DATE` in `.env` so they share the same window.
+
+## Milestone 5 acceptance test
+
+With the local MinIO credentials exported as in Milestone 1:
+
+```sh
+uv run --no-project --with boto3 --with duckdb python -m unittest discover -s tests -p test_milestone5.py -v
+```
+
+The isolated test uses the December 17 NOAA source rows to calculate expected daily statistics. It also exercises duplicate delivery, partial-day coverage, a rebuild after removing the DuckDB file, and failure on negative precipitation.

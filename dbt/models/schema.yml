@@ -1,0 +1,19 @@
+version: 2
+models:
+  - name: stg_weather_observations
+    columns:
+      - name: event_id
+        data_tests: [unique, not_null]
+      - name: ingested_at
+        data_tests: [not_null]
+      - name: event_time
+        data_tests: [not_null]
+      - name: station_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: "ref('stg_stations')", field: station_id}
+  - name: stg_stations
+    columns:
+      - name: station_id
+        data_tests: [unique, not_null]
