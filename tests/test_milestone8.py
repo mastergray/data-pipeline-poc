@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -133,6 +134,22 @@ services:
                         link = page.get_by_role("link", name=title, exact=True)
                         expect(link).to_have_attribute("href", url)
                         self.assertTrue(page.request.get(url).ok, title)
+                    page.get_by_role("button", name="Single view").click()
+                    picker = page.get_by_label("Service", exact=True)
+                    expect(page.locator("iframe")).to_have_count(1)
+                    expect(page.locator("iframe")).to_have_attribute("title", "Replay controller")
+                    picker.select_option(label="Grafana")
+                    expect(page.locator("iframe")).to_have_count(1)
+                    expect(page.frame_locator("iframe").locator("body")).to_contain_text(
+                        "Latest air temperature", timeout=30000
+                    )
+                    picker.select_option(label="MinIO Console")
+                    expect(page.locator("iframe")).to_have_count(0)
+                    page.get_by_role("link", name="Open MinIO Console in this tab").click()
+                    expect(page).to_have_url(re.compile("^" + re.escape(destinations["MinIO Console"])))
+                    page.go_back()
+                    expect(picker).to_have_value("MinIO Console")
+                    self.assertEqual(len(page.context.pages), 1)
                     page.get_by_role("button", name="View all", exact=True).click()
                     expect(page.locator("iframe")).to_have_count(6)
                     for title, marker in (
