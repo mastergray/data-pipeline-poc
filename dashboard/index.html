@@ -15,10 +15,15 @@
           <h1>Weather pipeline</h1>
         </div>
         <nav aria-label="Dashboard view">
-          <button id="links" aria-pressed="true">Links</button
-          ><button id="all" aria-pressed="false">View all</button>
+          <button id="links" aria-pressed="true">Links</button>
+          <button id="single" aria-pressed="false">Single view</button>
+          <button id="all" aria-pressed="false">View all</button>
         </nav>
       </header>
+      <div id="service-picker" hidden>
+        <label for="service">Service</label>
+        <select id="service"></select>
+      </div>
       <section id="services" aria-label="Pipeline services"></section>
       <details>
         <summary>Database connection and raw sink logs</summary>

@@ -59,6 +59,7 @@ nav,
   flex-wrap: wrap;
 }
 button,
+select,
 input {
   font: inherit;
   padding: 8px 14px;
@@ -83,6 +84,7 @@ button[data-command="resume"] {
 }
 button:focus-visible,
 a:focus-visible,
+select:focus-visible,
 input:focus-visible {
   outline: 3px solid #bd7a15;
   outline-offset: 3px;
@@ -203,4 +205,17 @@ label input {
   .grid iframe {
     height: 480px;
   }
+}
+
+#service-picker[hidden] {
+  display: none;
+}
+#service-picker label {
+  display: inline;
+}
+#service-picker select {
+  margin: 0 0 14px 8px;
+}
+.single iframe {
+  height: max(460px, calc(100dvh - 270px));
 }

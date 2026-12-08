@@ -2,19 +2,32 @@ const directory = document.querySelector("#services");
 const links = document.querySelector("#links");
 const all = document.querySelector("#all");
 
-function render(services, expanded) {
-  links.setAttribute("aria-pressed", String(!expanded));
-  all.setAttribute("aria-pressed", String(expanded));
+const single = document.querySelector("#single");
+const picker = document.querySelector("#service");
+
+function render(services, mode) {
+  const focused = mode === "single";
+  const expanded = mode !== "links";
+  for (const button of [links, single, all]) {
+    button.setAttribute("aria-pressed", String(button.id === mode));
+  }
+  document.querySelector("#service-picker").hidden = !focused;
   directory.classList.toggle("grid", expanded);
+  directory.classList.toggle("single", focused);
   directory.replaceChildren();
   for (const [name, description, href, embed] of services) {
+    if (focused && name !== picker.value) continue;
     const card = document.createElement("article");
     const heading = document.createElement("h2");
     const anchor = document.createElement("a");
     anchor.href = href;
-    anchor.target = "_blank";
+    anchor.target = focused ? "_self" : "_blank";
     anchor.rel = "noopener";
-    anchor.textContent = expanded ? "Open in new tab" : name;
+    anchor.textContent = focused
+      ? `Open ${name} in this tab`
+      : expanded
+        ? "Open in new tab"
+        : name;
     if (expanded) heading.textContent = name;
     else heading.append(anchor);
     const detail = document.createElement("p");
@@ -29,7 +42,8 @@ function render(services, expanded) {
         card.append(frame);
       } else {
         const message = document.createElement("small");
-        message.textContent = "Open the console in its own tab to sign in.";
+        message.textContent =
+          "MinIO requires a top-level window for its console.";
         card.append(message);
       }
     }
@@ -99,9 +113,18 @@ async function init() {
     " · user " +
     config.POSTGRES_USER +
     " · password from POSTGRES_PASSWORD in .env";
-  links.onclick = () => render(services, false);
-  all.onclick = () => render(services, true);
-  render(services, false);
+  for (const [name] of services) picker.add(new Option(name, name));
+  const saved = history.state;
+  if (services.some(([name]) => name === saved?.service))
+    picker.value = saved.service;
+  function switchView(mode) {
+    history.replaceState({ mode, service: picker.value }, "");
+    render(services, mode);
+  }
+  for (const button of [links, single, all])
+    button.onclick = () => switchView(button.id);
+  picker.onchange = () => switchView("single");
+  switchView(["single", "all"].includes(saved?.mode) ? saved.mode : "links");
 }
 init().catch(() => {
   const alert = document.querySelector("[role=alert]");

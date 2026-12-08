@@ -286,7 +286,7 @@ Provisioned from files, so the dashboard exists on first start.
 
 ### 8.11 Pipeline dashboard and replay controls
 
-Serve one loopback-accessible dashboard for the active Compose project. Include the replay controller as a destination in both dashboard modes. The page and CLI share the sensor’s replay state, serialized delivery loop and durable checkpoints. Refreshing the page shows the current state. Playback continues if the browser closes.
+Serve one loopback-accessible dashboard for the active Compose project. Include the replay controller as a destination in all dashboard modes. The page and CLI share the sensor’s replay state, serialized delivery loop and durable checkpoints. Refreshing the page shows the current state. Playback continues if the browser closes.
 
 | Control | Behavior |
 |---|---|
@@ -301,7 +301,7 @@ Display each observation’s local date and time first, with the browser’s IAN
 
 #### Service directory and embedded view
 
-On first load, show a simple list of service links and a two-position **Links / View all** switch. In **Links** mode, open a service only when its link is selected. Keep service iframes unloaded. Use the active Compose project's published addresses, including host port overrides. Document the dashboard's own local URL in the README.
+On first load, show a simple list of service links and a **Links / Single view / View all** switch. In **Links** mode, open a service only when its link is selected. Keep service iframes unloaded. Use the active Compose project's published addresses, including host port overrides. Document the dashboard's own local URL in the README.
 
 | Pipeline component | Dashboard destination |
 |---|---|
@@ -312,6 +312,8 @@ On first load, show a simple list of service links and a two-position **Links / 
 | Raw sink and MinIO | MinIO Console for raw Parquet and published marts, plus the Compose command for raw-sink logs |
 | PostgreSQL | Local connection details for a PostgreSQL client, with credentials sourced from the project environment |
 | Ingestion gateway | Gateway HTTP API documentation |
+
+In **Single view**, a service selector shows one interface at a time. Switching services replaces the embedded panel. For a service that blocks framing, provide a same-tab link and restore the selected service on browser Back.
 
 Selecting **View all** opens every embeddable service interface and the replay controller together in a single scrollable grid on the same page. Populate all panels from that one action. Switching back to **Links** closes the embedded panels and restores the link list. Keep an **Open in new tab** link visible for each web service, including when an iframe is blocked, a login is required or the service is offline. Check framing support against the actual deployed service versions during implementation. Use a link-only tile where embedding is unsupported. Each service handles its own sign-in.
 

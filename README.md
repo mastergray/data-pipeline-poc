@@ -11,7 +11,13 @@ docker compose up --build -d
 docker compose port dashboard 8080
 ```
 
-**Links** opens individual tools. **View all** loads the replay controller, Grafana, Redpanda Console, Airflow, ClickHouse and gateway API docs together. MinIO opens in its own tab because its console blocks embedding. Each service handles its own sign-in. The database connection details and raw-sink log command are below the directory.
+| Mode | How it works |
+|---|---|
+| Links | Open individual tools from the service directory. |
+| Single view | Use the service selector to display one screen in the current tab. MinIO opens directly in that tab, and browser Back restores the selector. |
+| View all | Load the six embeddable interfaces together. The MinIO tile opens its console in a separate tab. |
+
+Each service handles its own sign-in. The database connection details and raw-sink log command are below the directory.
 
 Open **Replay controller** to select a UTC window and a speed in readings per second. **Start new replay** starts at the beginning of that window using a fresh checkpoint. **Stop** pauses after the current delivery attempt. **Resume** continues automatically, and **Step** sends one pending observation. Closing the page leaves playback running. The timestamps show browser-local and UTC dates. A checkpoint created before Milestone 8 shows its last acknowledged time after the next successful delivery. The active window in Airflow still comes from `START_DATE` and `END_DATE` in Compose.
 
