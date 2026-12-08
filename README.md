@@ -80,3 +80,33 @@ uv run --no-project --with boto3 --with duckdb python -m unittest discover -s te
 ```
 
 The test creates its own Kafka and MinIO volumes. It interrupts the sink after one object write, appends another arrival, restarts the sink, and rewinds the consumer group. DuckDB reads the current Parquet objects downloaded from the test bucket and checks values, duplicates, nulls, dates and offsets. A final drill expires a required offset and verifies that recovery stops.
+
+## Start Milestone 4
+
+```sh
+docker compose up --build -d --wait airflow
+docker compose port airflow 8080
+```
+
+Open the reported loopback port for the Airflow UI. The default host port is 8080. Set `AIRFLOW_UI_PORT` in `.env` to use another port. Standalone stores its login information in `/opt/airflow/simple_auth_manager_passwords.json.generated` inside the container. The `airflow-home` volume holds the scheduler database and task logs.
+
+The daily UTC DAG `ingest_reference_data` snapshots the full PostgreSQL stations table. On a fresh stack, trigger the December 17 demo once. If the run already exists, use the state and clear commands to inspect and repeat it:
+
+```sh
+docker compose exec -T airflow airflow dags trigger ingest_reference_data --logical-date 2006-12-17T00:00:00Z --run-id demo-stations
+docker compose exec -T airflow airflow dags state ingest_reference_data demo-stations
+# Once the run succeeds, rerun its task:
+docker compose exec -T airflow airflow tasks clear ingest_reference_data --start-date 2006-12-17 --end-date 2006-12-17 --yes
+```
+
+In MinIO, open `lake/raw/reference/stations/snapshot_date=2006-12-17/stations.parquet`. A rerun reads the table's current contents and replaces the same key. Each successful task emits the stations asset with the snapshot key, UTC date and row count. The daily `cleanup_task_logs` DAG removes task logs for runs that finished at least seven days ago.
+
+## Milestone 4 acceptance test
+
+With local MinIO credentials exported as in Milestone 1, run:
+
+```sh
+uv run --no-project --with boto3 --with duckdb python -m unittest discover -s tests -p test_milestone4.py -v
+```
+
+The test uses a disposable Compose project. It adds a station only to its isolated PostgreSQL instance, clears the completed Airflow task, and checks the replacement Parquet file, MinIO versions and asset events.

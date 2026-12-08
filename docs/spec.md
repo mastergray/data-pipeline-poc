@@ -2,7 +2,7 @@
 
 A local proof of concept that runs a batch ELT pipeline and a real-time pipeline side by side on one dataset, using the tools a production team would use.
 
-Milestones 1–3 passed the combined seven-test suite. DuckDB verified the live NOAA observation in raw Parquet, and the isolated recovery drill verified current-file coverage after a crash and offset reset. Milestones 4–7 remain in design.
+Milestones 1–4 passed the combined eight-test suite. Airflow publishes dated station snapshots to MinIO. The same-date rerun check verified one current Parquet file with refreshed PostgreSQL data and a new asset event. Milestones 5–7 remain in design.
 
 ## 1. Goals
 
@@ -72,7 +72,7 @@ All services run in one Docker Compose project on a shared network. Configuratio
 | `raw-sink` | build `./raw_sink` | Consumes the topic, writes Parquet | none |
 | `minio` | build `./minio` | S3-compatible object storage | 9000, 9001 |
 | `postgres` | `postgres` | Reference data source | 5432 |
-| `airflow` | build `./airflow` | Scheduler and UI, with dbt and DuckDB installed | 8080 |
+| `airflow` | build `./airflow` | Standalone scheduler and UI for daily reference snapshots | 8080 (overridable via `AIRFLOW_UI_PORT`) |
 | `clickhouse` | `clickhouse/clickhouse-server` | Real-time store | 8123 |
 | `grafana` | `grafana/grafana` | Live dashboard | 3000 |
 
@@ -237,7 +237,7 @@ s3://lake/raw/reference/{table}/snapshot_date=YYYY-MM-DD/{table}.parquet
 ```
 
 - Overwrites the file for its run date, so reruns are idempotent.
-- Declares each snapshot as an asset.
+- Emits the `s3://lake/raw/reference/stations` asset on each successful publication, with the dated object key and row count in the event metadata.
 - Retries 3 times.
 
 **`transform_weather`**, hourly, and also triggered when the reference assets update.

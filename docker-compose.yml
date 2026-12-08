@@ -80,6 +80,41 @@ services:
       AWS_DEFAULT_REGION: us-east-1
     volumes: [raw-sink-state:/state]
 
+  airflow:
+    build: ./airflow
+    command: standalone
+    depends_on:
+      postgres: {condition: service_healthy}
+      minio-init: {condition: service_completed_successfully}
+    ports: ["127.0.0.1:${AIRFLOW_UI_PORT:-8080}:8080"]
+    environment:
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DAGS_FOLDER: /opt/weather-dags
+      AIRFLOW__CORE__PARALLELISM: "2"
+      AIRFLOW__DAG_PROCESSOR__PARSING_PROCESSES: "1"
+      AIRFLOW__API__WORKERS: "1"
+      PGHOST: postgres
+      PGDATABASE: ${POSTGRES_DB:-weather}
+      PGUSER: ${POSTGRES_USER:-weather}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      MINIO_ENDPOINT: http://minio:9000
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-weatheradmin}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
+      AWS_DEFAULT_REGION: us-east-1
+    volumes: [airflow-home:/opt/airflow]
+    healthcheck:
+      <<: *health
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          import json, sys;
+          from urllib.request import urlopen;
+          state = json.load(urlopen("http://127.0.0.1:8080/api/v2/monitor/health", timeout=5));
+          sys.exit(any(state[key]["status"] != "healthy" for key in ("metadatabase", "scheduler", "dag_processor")))
+      start_period: 60s
+
   kafka-ui:
     image: docker.redpanda.com/redpandadata/console:v3.15.0
     depends_on:
@@ -133,6 +168,7 @@ services:
 volumes:
   kafka-data:
   replay-state:
+  airflow-home:
   raw-sink-state:
   postgres-data:
   minio-data:
