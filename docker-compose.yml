@@ -35,6 +35,38 @@ services:
     entrypoint: ["/opt/kafka/bin/kafka-topics.sh"]
     command: ["--bootstrap-server", "kafka:29092", "--create", "--if-not-exists", "--topic", "weather.observations.v1", "--partitions", "3", "--replication-factor", "1", "--config", "retention.ms=604800000", "--config", "message.timestamp.type=LogAppendTime"]
 
+  gateway:
+    build: ./gateway
+    depends_on:
+      kafka-init: {condition: service_completed_successfully}
+    environment:
+      KAFKA_BROKERS: kafka:29092
+    ports: ["127.0.0.1:8000:8000"]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:8000/health', timeout=4).close()"]
+
+  mock-sensor:
+    build: ./mock_sensor
+    depends_on:
+      gateway: {condition: service_healthy}
+    environment:
+      SOURCE_FILE: /data/CRNS0101-05-2006-IL_Champaign_9_SW.txt
+      GATEWAY_URL: http://gateway:8000
+      ROWS_PER_SECOND: ${ROWS_PER_SECOND:-60}
+      START_PAUSED: ${START_PAUSED:-true}
+      REPLAY_ID: ${REPLAY_ID:-default}
+      START_DATE: ${START_DATE:-2006-12-17}
+      END_DATE: ${END_DATE-2006-12-24}
+      DUPLICATE_RATE: ${DUPLICATE_RATE:-0.005}
+      LATE_RATE: ${LATE_RATE:-0.005}
+    volumes:
+      - ./data:/data:ro
+      - replay-state:/state
+    healthcheck:
+      <<: *health
+      test: ["CMD", "python", "control.py", "status"]
+
   kafka-ui:
     image: docker.redpanda.com/redpandadata/console:v3.15.0
     depends_on:
@@ -87,5 +119,6 @@ services:
 
 volumes:
   kafka-data:
+  replay-state:
   postgres-data:
   minio-data:

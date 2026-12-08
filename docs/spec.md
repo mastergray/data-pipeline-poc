@@ -2,7 +2,7 @@
 
 A local proof of concept that runs a batch ELT pipeline and a real-time pipeline side by side on one dataset, using the tools a production team would use.
 
-Milestone 1 passed all four acceptance tests against the running Compose services. Later milestones remain in design.
+Milestones 1 and 2 passed the combined six-test suite. The live stack delivered the first NOAA observation to Redpanda Console. Milestones 3–7 remain in design.
 
 ## 1. Goals
 
@@ -135,10 +135,8 @@ Topic `weather.observations.v1`, JSON values, key = `station_id`.
   "station_id": "example-station",
   "event_time": "2006-12-16T17:25:00Z",
   "ingested_at": "2026-12-06T19:41:07.123Z",
-"air_temperature_c": -1.2,
+  "air_temperature_c": -1.2,
   "precipitation_mm": 0.0
-
-
 }
 ```
 

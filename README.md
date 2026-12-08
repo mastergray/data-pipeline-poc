@@ -11,7 +11,7 @@ Milestone 1 defines Kafka, Redpanda Console, MinIO and PostgreSQL. Two one-shot 
 Copy `.env.example` to `.env` on first setup and assign both passwords (at least eight characters for MinIO). The published ports bind to loopback. Start the stack from this directory:
 
 ```sh
-docker compose up --build -d
+docker compose up --build -d kafka-ui postgres minio-init
 docker compose wait kafka-init minio-init
 docker compose ps -a
 ```
@@ -29,7 +29,33 @@ set +a
 export AWS_ACCESS_KEY_ID="$MINIO_ROOT_USER"
 export AWS_SECRET_ACCESS_KEY="$MINIO_ROOT_PASSWORD"
 export AWS_DEFAULT_REGION=us-east-1
-python3 -m unittest discover -s tests -v
+python3 -m unittest discover -s tests -p test_milestone1.py -v
 ```
 
 The checks inspect service health, Kafka topic settings, MinIO bucket configuration, and seeded PostgreSQL station metadata. They read the running stack without starting services or modifying volumes.
+
+## Start Milestone 2
+
+Download the historical station file once into the git-ignored data directory. The checksum identifies the input used during development.
+
+```sh
+station_file=CRNS0101-05-2006-IL_Champaign_9_SW.txt
+curl --fail --location "https://www.ncei.noaa.gov/pub/data/uscrn/products/subhourly01/2006/$station_file" -o "data/$station_file"
+sha256sum "data/$station_file"
+# b3901b8d8513a9fe76044cfb6e09b62599ebc2007f03c2d86231798812605568
+docker compose up --build -d --wait mock-sensor
+./scripts/replayctl status
+./scripts/replayctl step
+```
+
+The sensor starts paused. Open `weather.observations.v1` in Redpanda Console on port 8081 to inspect the keyed JSON. The gateway listens on port 8000. Use `./scripts/replayctl resume --rate 5` for continuous replay and `./scripts/replayctl pause` to pause between sends.
+
+Set replay options in `.env` and rerun `docker compose up -d mock-sensor` to apply them. The default UTC window runs from December 17 inclusive to December 24 exclusive. Set `START_DATE` and `END_DATE` to select a window, or leave `END_DATE=` empty to run through the end of the file. Set `DUPLICATE_RATE=0` and `LATE_RATE=0` for strict source order. A new `REPLAY_ID` starts a fresh checkpoint for the selected window. Restore the previous ID and window to continue that replay. After a validation error, correct the pending source row in place and issue `step` or `resume`.
+
+## Milestone 2 acceptance test
+
+```sh
+python3 -m unittest discover -s tests -p test_milestone2.py -v
+```
+
+This test creates a disposable Compose project with a short fixture derived from the NOAA station file. It reads an actual Kafka record, interrupts and restarts the isolated broker, checks the sensor checkpoint across a restart, corrects an invalid measurement and verifies a missing observation reaches Kafka as JSON null. It removes its own containers and volumes afterward.
