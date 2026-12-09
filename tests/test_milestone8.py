@@ -138,6 +138,16 @@ services:
                     picker = page.get_by_label("Service", exact=True)
                     expect(page.locator("iframe")).to_have_count(1)
                     expect(page.locator("iframe")).to_have_attribute("title", "Replay controller")
+                    for width, height in [(1280, 720), (375, 667), (812, 375)]:
+                        page.set_viewport_size({"width": width, "height": height})
+                        frame = page.locator("iframe").bounding_box()
+                        self.assertGreater(frame["height"], height / 2)
+                        self.assertLessEqual(frame["y"] + frame["height"], height + 1)
+                        self.assertLessEqual(page.evaluate("document.documentElement.scrollHeight"), height + 1)
+                        page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+                        self.assertEqual(page.evaluate("window.scrollY"), 0)
+                        expect(picker).to_be_in_viewport()
+                    page.set_viewport_size({"width": 1280, "height": 720})
                     picker.select_option(label="Grafana")
                     expect(page.locator("iframe")).to_have_count(1)
                     expect(page.frame_locator("iframe").locator("body")).to_contain_text(
