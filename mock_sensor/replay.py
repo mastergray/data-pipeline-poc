@@ -1,7 +1,7 @@
 """Single-writer replay loop. Control requests and deliveries never overlap."""
 from datetime import datetime, timezone
 from hashlib import sha256
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer  # Serialize control requests with sends.
 import json
 import math
 import os
@@ -14,21 +14,24 @@ from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
 
 
-def boundary(text):
+def boundary(text: str) -> str:
+    """Build a sortable UTC key for comparison with NOAA date and time columns."""
     value = datetime.fromisoformat(text.replace("Z", "+00:00"))
     if value.tzinfo is None:
         value = value.replace(tzinfo=timezone.utc)
     return value.astimezone(timezone.utc).strftime("%Y%m%d%H%M%S.%f")
 
 
-def positive(value):
+def positive(value: str | float) -> float:
+    """Validate a playback rate in readings per wall-clock second."""
     number = float(value)
     if not math.isfinite(number) or number <= 0:
         raise ValueError("rate must be finite and positive")
     return number
 
 
-def probability(name):
+def probability(name: str) -> float:
+    """Read the probability of injecting a fault when scheduling a source row."""
     number = float(os.getenv(name, ".005"))
     if not 0 <= number <= 1:
         raise ValueError(f"{name} must be between zero and one")
@@ -36,7 +39,13 @@ def probability(name):
 
 
 class Replay:
-    def __init__(self, state_dir=Path("/state"), new_window=None):
+    """Own the source window, pending deliveries and durable progress for one replay."""
+
+    # Constructor
+    def __init__(self, state_dir: Path = Path("/state"), new_window: dict[str, str] | None = None) -> None:
+        """Restore the active checkpoint or allocate a distinct key for a fresh window."""
+
+        # The mounted station file is the input for every window in this namespace.
         self.source = Path(os.environ["SOURCE_FILE"])
         start = boundary(os.getenv("START_DATE", "2006-12-17"))
         end_text = os.getenv("END_DATE", "2006-12-24")
@@ -45,6 +54,8 @@ class Replay:
             raise ValueError("END_DATE must be later than START_DATE")
         identity = [str(self.source), start, end, os.getenv("REPLAY_ID", "default")]
         key = sha256(json.dumps(identity).encode()).hexdigest()
+
+        # The active file points from the configured replay identity to the selected run.
         self.state_dir = state_dir
         self.active_file = state_dir / (key + ".active")
         self.window = {"start": os.getenv("START_DATE", "2006-12-17"), "end": end_text, "key": key}
@@ -56,6 +67,8 @@ class Replay:
         self.end = boundary(self.window["end"]) if self.window["end"] else None
         if self.end and self.end <= self.start:
             raise ValueError("Window end must follow its start")
+
+        # Track file edits so a corrected row can be retried without restarting.
         self.source_version = None
         self.refresh()
         self.checkpoint = state_dir / (self.window["key"] + ".json")
@@ -65,17 +78,23 @@ class Replay:
         self.state = {"cursor": 0, "held": [], "ready": []}
         if self.checkpoint.exists():
             self.state = json.loads(self.checkpoint.read_text())
+
+        # Rate controls real-time delivery; the two probabilities control scheduling faults.
         self.rate = positive(os.getenv("ROWS_PER_SECOND", "60"))
         self.duplicate = probability("DUPLICATE_RATE")
         self.late = probability("LATE_RATE")
         self.paused = os.getenv("START_PAUSED", "true").lower() == "true"
         self.error = None
+        # Retry delay is in seconds; due is a deadline on the monotonic clock.
         self.backoff = 1
         self.due = time.monotonic()
         self.url = os.environ["GATEWAY_URL"].rstrip("/") + "/readings"
         self.prepare()
 
-    def refresh(self):
+    # Public Instance Methods
+
+    def refresh(self) -> None:
+        """Reload rows in the selected window and retain their source line numbers for errors."""
         version = self.source.stat().st_mtime_ns
         if version != self.source_version:
             rows = []
@@ -88,7 +107,8 @@ class Replay:
             self.rows = rows
             self.source_version = version
 
-    def save(self):
+    def save(self) -> None:
+        """Replace the checkpoint with a complete snapshot of the scheduling queues."""
         temp = self.checkpoint.with_suffix(".tmp")
         with temp.open("w") as stream:
             json.dump(self.state, stream)
@@ -96,7 +116,8 @@ class Replay:
             os.fsync(stream.fileno())
         temp.replace(self.checkpoint)
 
-    def prepare(self):
+    def prepare(self) -> None:
+        """Queue the next delivery, releasing delayed rows and scheduling resends as needed."""
         state = self.state
         while not state["ready"]:
             index = state["cursor"]
@@ -116,19 +137,22 @@ class Replay:
             if random.random() < self.duplicate:
                 state["ready"].append(row)
 
-    def next_row(self):
+    def next_row(self) -> tuple[int, list[str]] | None:
+        """Peek at the pending source row without consuming it."""
         if self.state["ready"]:
             return self.rows[self.state["ready"][0]]
         return None
 
-    def status(self):
+    def status(self) -> dict[str, object]:
+        """Report the shared CLI and dashboard state without advancing the cursor."""
         row = self.next_row()
         return {"state": ("paused" if self.paused else "running") if row else "complete",
                 "rate": self.rate, "window_start": self.window["start"], "window_end": self.window["end"],
                 "replay_key": self.window["key"], "last_event_time": self.state.get("last_event_time"),
                 "next_event_time": stamp(row[1]) if row else None, "error": self.error}
 
-    def send(self):
+    def send(self) -> tuple[dict[str, object], int]:
+        """Attempt one pending delivery and return its control response and HTTP status."""
         self.refresh()
         row = self.next_row()
         if not row:
@@ -163,11 +187,13 @@ class Replay:
         return {"delivered": True, "event_time": event_time, **self.status()}, 200
 
 
-def stamp(fields):
+def stamp(fields: list[str]) -> str:
+    """Format the UTC observation time from the source date and minute columns."""
     return datetime.strptime(fields[1] + fields[2], "%Y%m%d%H%M").strftime("%Y-%m-%dT%H:%M:00Z")
 
 
-def measurement(value):
+def measurement(value: str) -> float | str | None:
+    """Convert the missing sentinel to null and pass malformed text to gateway validation."""
     try:
         number = float(value)
     except ValueError:
@@ -176,19 +202,26 @@ def measurement(value):
 
 
 class Control(BaseHTTPRequestHandler):
+    """Apply CLI and dashboard commands to the replay owned by this HTTP server."""
+
+    # Public Instance Methods
+
     def reply(self, status, body):
+        """Send the replay result as JSON to the control client."""
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
         self.wfile.write(json.dumps(body).encode())
 
     def do_GET(self):
+        """Expose the pending observation and delivery state for polling clients."""
         if self.path == "/status":
             self.reply(200, self.server.replay.status())
         else:
             self.send_error(404)
 
     def do_POST(self):
+        """Apply one command between sends; a new run gets its own checkpoint."""
         replay = self.server.replay
         path = urlsplit(self.path)
         if path.path == "/start":
@@ -230,6 +263,7 @@ class Control(BaseHTTPRequestHandler):
         self.reply(200, replay.status())
 
     def log_message(self, *args):
+        """Suppress routine control requests so delivery errors remain visible in sensor logs."""
         pass
 
 

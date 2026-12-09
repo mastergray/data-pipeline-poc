@@ -11,8 +11,10 @@ STATIONS = Asset("s3://lake/raw/reference/stations")
 @dag(schedule="@daily", start_date=pendulum.datetime(2006, 12, 17, tz="UTC"),
      catchup=False, max_active_runs=1, is_paused_upon_creation=False)
 def ingest_reference_data():
+    """Define the daily station snapshot that supplies reference data to the transform."""
     @task(outlets=[STATIONS], retries=3, retry_delay=timedelta(minutes=1))
     def snapshot_stations():
+        """Export PostgreSQL station rows to the logical date’s object and attach metadata to the asset event."""
         import boto3
         import psycopg2
         import pyarrow as pa

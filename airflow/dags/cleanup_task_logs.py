@@ -12,8 +12,10 @@ from airflow.sdk import dag, task
 @dag(schedule="@daily", start_date=pendulum.datetime(2026, 1, 1, tz="UTC"),
      catchup=False, max_active_runs=1, is_paused_upon_creation=False)
 def cleanup_task_logs():
+    """Schedule housekeeping for the standalone Airflow log volume."""
     @task
     def remove_expired_logs():
+        """Remove run directories after verifying a terminal state and seven elapsed days in scheduler metadata."""
         home = Path(os.environ["AIRFLOW_HOME"])
         # Only match Airflow's default task log layout, leaving processor logs alone.
         with closing(sqlite3.connect(f"file:{home}/airflow.db?mode=rw", uri=True, timeout=30)) as db:

@@ -4,6 +4,8 @@ Replay NOAA station observations through Kafka into live ClickHouse dashboards a
 
 ## Learn the pipeline by following one reading
 
+The [source code guide](docs/code-guide.md) traces a Step command through the Python methods, then follows its Kafka record through both consumers.
+
 Start with the first row of the [small weather fixture](tests/fixtures/champaign.txt). Station `54808` measured **11.5 °C and 0.0 mm of precipitation at 00:00 UTC on December 17, 2006**. Follow that row through the code in this order.
 
 1. **Replay the measurement.** In `Replay.send`, the sensor turns the NOAA columns into a JSON request. It uses the historical UTC time even if you click **Step** today. It converts the missing-value sentinel to JSON null and preserves the measured zero. Look at `prepare` to see how deliberate delays and duplicates affect which row it sends next. [Replay loop](mock_sensor/replay.py)

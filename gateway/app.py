@@ -1,5 +1,5 @@
 """HTTP ingestion of historical weather observations."""
-from concurrent.futures import Future
+from concurrent.futures import Future  # Carry the Kafka delivery callback result to the HTTP handler.
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 import hashlib
@@ -15,6 +15,10 @@ TOPIC = "weather.observations.v1"
 
 
 class Reading(BaseModel):
+    """Validate the sensor payload before the gateway adds broker-facing metadata."""
+
+    # Class Fields
+
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     station_id: str = Field(min_length=1, pattern=r"\S")
     event_time: AwareDatetime
@@ -24,6 +28,7 @@ class Reading(BaseModel):
 
 @asynccontextmanager
 async def lifespan(app):
+    """Share one producer across HTTP requests and flush pending sends on shutdown."""
     producer = Producer({"bootstrap.servers": os.environ["KAFKA_BROKERS"],
                          "enable.idempotence": True, "acks": "all", "message.timeout.ms": 5000})
     app.state.producer = producer
@@ -36,12 +41,14 @@ async def lifespan(app):
 app = FastAPI(lifespan=lifespan)
 
 
-def utc(value):
+def utc(value: datetime) -> str:
+    """Canonicalize offset-aware times so equivalent observations hash to the same ID."""
     return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
 @app.get("/health")
 def health(request: Request):
+    """Check that the producer can reach a broker and retrieve topic metadata."""
     try:
         request.app.state.producer.list_topics(timeout=2)
     except KafkaException:
@@ -51,6 +58,7 @@ def health(request: Request):
 
 @app.post("/readings", status_code=202)
 def receive(reading: Reading, request: Request):
+    """Publish one station-keyed observation and wait for its broker acknowledgement."""
     event = reading.model_dump()
     event["event_time"] = utc(reading.event_time)
     event["ingested_at"] = utc(datetime.now(timezone.utc))

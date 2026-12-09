@@ -19,7 +19,12 @@ FILES = {
 
 
 class Handler(BaseHTTPRequestHandler):
+    """Serve browser assets and relay playback commands to the sensor on the Compose network."""
+
+    # Public Instance Methods
+
     def reply(self, status, body, mime="application/json"):
+        """Return bytes with their media type and disable caching of changing dashboard state."""
         self.send_response(status)
         self.send_header("Content-Type", mime + "; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
@@ -28,6 +33,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        """Serve a page, its public connection settings, or the current sensor status."""
         path = urlsplit(self.path).path
         if path in FILES:
             name, mime = FILES[path]
@@ -51,6 +57,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(404)
 
     def do_POST(self):
+        """Accept same-origin playback commands directed to the local dashboard."""
         # Browser commands must come from this dashboard, including when ports differ.
         host = self.headers.get("Host", "")
         if (
@@ -70,6 +77,7 @@ class Handler(BaseHTTPRequestHandler):
         self.forward()
 
     def forward(self):
+        """Relay the sensor response, preserving delivery errors so the browser can show the pending row."""
         req = Request(
             "http://mock-sensor:8100" + self.path.removeprefix("/api"),
             method=self.command,

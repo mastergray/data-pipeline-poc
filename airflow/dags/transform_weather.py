@@ -13,7 +13,9 @@ from airflow.sdk import Asset, AssetOrTimeSchedule, CronTriggerTimetable, dag, t
 
 
 def replay_bounds():
+    """Supply dbt with UTC bounds for counting expected five-minute slots."""
     def utc(value):
+        """Interpret a timezone-free configured boundary as UTC."""
         stamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
         return (
             stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)
@@ -49,8 +51,10 @@ def replay_bounds():
     is_paused_upon_creation=False,
 )
 def transform_weather():
+    """Schedule report builds on the hourly clock and on station snapshot updates."""
     @task
     def build():
+        """Build and test in temporary storage before publishing the daily mart and local database."""
         import boto3
         from airflow.exceptions import AirflowSkipException
 

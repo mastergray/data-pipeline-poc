@@ -6,7 +6,7 @@ import json
 import math
 import os
 from pathlib import Path
-import sqlite3
+import sqlite3  # Persist the original batch boundaries across consumer restarts.
 import time
 
 import boto3
@@ -24,6 +24,7 @@ SCHEMA = pa.schema([
 
 
 def write_object(client, key, rows):
+    """Write one compressed Parquet object, retaining extra fields supplied by the producer."""
     # Use stable types even for an entire batch of missing measurements.
     table = pa.Table.from_pylist(rows, schema=SCHEMA)
     for name in sorted(set().union(*(row.keys() for row in rows)) - set(SCHEMA.names)):
@@ -34,6 +35,7 @@ def write_object(client, key, rows):
 
 
 def publish(consumer, client, messages):
+    """Group a batch by partition and UTC event date, write every object, then commit offsets."""
     groups = defaultdict(list)
     ends = {}
     for message in messages:
@@ -60,6 +62,7 @@ def publish(consumer, client, messages):
 
 
 def poll(consumer, timeout):
+    """Wait up to timeout seconds for a record and surface Kafka errors to the caller."""
     msg = consumer.poll(timeout)
     if msg is not None and msg.error():
         raise KafkaException(msg.error())
@@ -67,6 +70,7 @@ def poll(consumer, timeout):
 
 
 def remember(db, messages):
+    """Record each partition’s half-open offset range and expected record count in one transaction."""
     offsets = defaultdict(list)
     for msg in messages:
         offsets[msg.partition()].append(msg.offset())
@@ -78,6 +82,7 @@ def remember(db, messages):
 
 
 def read_range(consumer, partition, start, end, count):
+    """Rebuild a journaled partition slice from Kafka and fail if its records are unavailable."""
     tp = TopicPartition(TOPIC, partition, start)
     low, high = consumer.get_watermark_offsets(tp, timeout=10)
     if low > start or high < end:
@@ -100,6 +105,7 @@ def read_range(consumer, partition, start, end, count):
 
 
 def recover(consumer, db, client):
+    """Finish journaled ranges beyond committed progress, then position each partition for polling."""
     topic = consumer.list_topics(TOPIC, timeout=15).topics[TOPIC]
     if topic.error:
         raise KafkaException(topic.error)
@@ -148,6 +154,7 @@ def recover(consumer, db, client):
 
 
 def main():
+    """Hold the single-writer lock and flush when the row limit or wall-clock deadline is reached."""
     limit = int(os.getenv("RAW_BATCH_SIZE", "5000"))
     interval = float(os.getenv("RAW_FLUSH_SECONDS", "30"))
     if limit <= 0 or not math.isfinite(interval) or interval <= 0:
