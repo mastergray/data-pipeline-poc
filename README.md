@@ -14,7 +14,7 @@ docker compose port dashboard 8080
 | Mode | How it works |
 |---|---|
 | Links | Open individual tools from the service directory. |
-| Single view | Use the service selector to display one screen in the current tab. The selected page scrolls inside its panel while the selector stays visible. MinIO opens directly in that tab, and browser Back restores the selector. |
+| Single view | Use the service selector to display one screen in the current tab. The selected page scrolls inside its panel while the selector stays visible. Selecting MinIO launches a separate console window. A link in the panel lets you reopen it. |
 | View all | Load the six embeddable interfaces together. The MinIO tile opens its console in a separate tab. |
 
 Each service handles its own sign-in. The database connection details and raw-sink log command are below the directory.

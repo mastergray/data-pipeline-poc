@@ -313,7 +313,7 @@ On first load, show a simple list of service links and a **Links / Single view /
 | PostgreSQL | Local connection details for a PostgreSQL client, with credentials sourced from the project environment |
 | Ingestion gateway | Gateway HTTP API documentation |
 
-In **Single view**, a service selector shows one interface at a time. Switching services replaces the embedded panel. For a service that blocks framing, provide a same-tab link and restore the selected service on browser Back.
+In **Single view**, a service selector shows one interface at a time. Switching services replaces the embedded panel. Selecting MinIO launches its console in a separate window and leaves the selector available. Provide an explicit launch link for popup blockers and reopening. Restoring the dashboard on refresh does not launch a window.
 
 Selecting **View all** opens every embeddable service interface and the replay controller together in a single scrollable grid on the same page. Populate all panels from that one action. Switching back to **Links** closes the embedded panels and restores the link list. Keep an **Open in new tab** link visible for each web service, including when an iframe is blocked, a login is required or the service is offline. Check framing support against the actual deployed service versions during implementation. Use a link-only tile where embedding is unsupported. Each service handles its own sign-in.
 

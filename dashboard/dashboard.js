@@ -26,10 +26,10 @@ function render(services, mode) {
     const heading = document.createElement("h2");
     const anchor = document.createElement("a");
     anchor.href = href;
-    anchor.target = focused ? "_self" : "_blank";
+    anchor.target = "_blank";
     anchor.rel = "noopener";
     anchor.textContent = focused
-      ? `Open ${name} in this tab`
+      ? `Open ${name} in a new window`
       : expanded
         ? "Open in new tab"
         : name;
@@ -128,7 +128,11 @@ async function init() {
   }
   for (const button of [links, single, all])
     button.onclick = () => switchView(button.id);
-  picker.onchange = () => switchView("single");
+  picker.onchange = () => {
+    switchView("single");
+    const [, , href, embed] = services[picker.selectedIndex];
+    if (!embed) window.open(href, "_blank", "popup,noopener");
+  };
   switchView(["single", "all"].includes(saved?.mode) ? saved.mode : "links");
 }
 init().catch(() => {
