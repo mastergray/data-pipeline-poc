@@ -153,13 +153,22 @@ services:
                     expect(page.frame_locator("iframe").locator("body")).to_contain_text(
                         "Latest air temperature", timeout=30000
                     )
-                    picker.select_option(label="MinIO Console")
+                    with page.expect_popup() as launched:
+                        picker.select_option(label="MinIO Console")
+                    console = launched.value
+                    expect(console).to_have_url(re.compile("^" + re.escape(destinations["MinIO Console"])))
+                    expect(page).to_have_url(base + "/")
                     expect(page.locator("iframe")).to_have_count(0)
-                    page.get_by_role("link", name="Open MinIO Console in this tab").click()
-                    expect(page).to_have_url(re.compile("^" + re.escape(destinations["MinIO Console"])))
-                    page.go_back()
                     expect(picker).to_have_value("MinIO Console")
+                    console.close()
+                    page.reload()
+                    reopen = page.get_by_role("link", name="Open MinIO Console in a new window")
+                    expect(reopen).to_be_visible()
                     self.assertEqual(len(page.context.pages), 1)
+                    with page.expect_popup() as reopened:
+                        reopen.click()
+                    expect(reopened.value).to_have_url(re.compile("^" + re.escape(destinations["MinIO Console"])))
+                    reopened.value.close()
                     page.get_by_role("button", name="View all", exact=True).click()
                     expect(page.locator("iframe")).to_have_count(6)
                     for title, marker in (
