@@ -59,6 +59,9 @@ class Replay:
         self.source_version = None
         self.refresh()
         self.checkpoint = state_dir / (self.window["key"] + ".json")
+        # cursor points to the next row to schedule. A row behind the cursor can still
+        # be awaiting delivery: held stores delayed rows, ready stores pending sends.
+        # Saving all three lets a restart reproduce decisions already made.
         self.state = {"cursor": 0, "held": [], "ready": []}
         if self.checkpoint.exists():
             self.state = json.loads(self.checkpoint.read_text())
@@ -150,6 +153,8 @@ class Replay:
             self.due = time.monotonic() + self.backoff
             self.backoff = min(30, self.backoff * 2)
             return {"delivered": False, "http_status": code, **self.status()}, code
+        # HTTP 202 means Kafka acknowledged this send. Until then, keep the same
+        # row ready: losing the HTTP response can mean Kafka already has a copy.
         self.state["last_event_time"] = event_time
         self.state["ready"].pop(0)
         self.prepare()

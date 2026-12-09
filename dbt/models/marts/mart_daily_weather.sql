@@ -1,3 +1,7 @@
+{# Start from every expected station/slot pair in the half-open replay window.
+   The left join keeps a slot even if its reading never arrived. COUNT(column)
+   skips nulls but includes a measured 0, so a dry day and missing rain data
+   produce different coverage counts and totals. #}
 with bounds as (
     select '{{ var("window_start") }}'::timestamptz as starts_at,
            '{{ var("window_end") }}'::timestamptz as ends_at

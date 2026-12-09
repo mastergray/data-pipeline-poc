@@ -50,6 +50,8 @@ def publish(consumer, client, messages):
         first = rows[0]["kafka_offset"]
         key = f"raw/weather_observations/event_date={date}/p{partition}-o{first}.parquet"
         write_object(client, key, rows)
+    # A committed offset is the next offset to read in that partition. Commit only
+    # after every PUT succeeds, so a crash can replay a partly written batch.
     offsets = [TopicPartition(TOPIC, p, end) for p, end in ends.items()]
     for result in consumer.commit(offsets=offsets, asynchronous=False):
         if result.error:
@@ -127,6 +129,9 @@ def recover(consumer, db, client):
             raise RuntimeError(f"Partition {tp.partition}: resume offset {start} outside [{low},{high}]")
         positions[tp.partition] = start
 
+    # A crash or manual rewind can leave a partition inside a recorded range.
+    # Reread that whole range so each date gets its original first offset and
+    # hence its original object key. MinIO keeps a version when that key is rewritten.
     for batch, in db.execute("SELECT id FROM batches ORDER BY id"):
         messages = []
         for p, start, end, count in db.execute(
@@ -174,6 +179,9 @@ def main():
                     if deadline is None:
                         deadline = time.monotonic() + interval
                 if messages and (len(messages) >= limit or time.monotonic() >= deadline):
+                    # A timer-based batch could end at a different record on retry.
+                    # Journal its boundaries before writing any objects. Kafka holds
+                    # the payloads; SQLite only records how to reconstruct the batch.
                     remember(db, messages)
                     publish(consumer, client, messages)
                     messages.clear()

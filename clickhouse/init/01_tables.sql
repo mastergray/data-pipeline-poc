@@ -1,3 +1,6 @@
+-- Follow the inserts from the bottom of this file: the Kafka engine feeds
+-- ingest_arrivals, then inserts into arrivals trigger store_observations.
+-- The clickhouse group tracks its offsets independently of the raw-sink group.
 CREATE DATABASE IF NOT EXISTS weather;
 
 -- Store the Kafka identity so a consumer retry cannot inflate the arrival rate.
@@ -19,6 +22,8 @@ CREATE MATERIALIZED VIEW IF NOT EXISTS weather.store_observations TO weather.wea
 SELECT station_id, event_id, event_time, ingested_at, air_temperature_c, precipitation_mm
 FROM weather.arrivals;
 
+-- Background merges may still leave multiple physical rows for a station/time.
+-- FINAL applies the table's replacement rule at query time, even during replay.
 CREATE VIEW IF NOT EXISTS weather.measurements AS
 SELECT station_id, event_id, event_time, ingested_at, air_temperature_c, precipitation_mm
 FROM weather.weather_observations FINAL;
@@ -35,6 +40,8 @@ CREATE TABLE IF NOT EXISTS weather.temperature_band (
 INSERT INTO weather.temperature_band
 SELECT 1, 0., 12. WHERE NOT EXISTS (SELECT 1 FROM weather.temperature_band WHERE id=1);
 
+-- Number the runs in event-time order. An in-band/null reading or a gap starts
+-- a new run; summing outside within each run gives the consecutive-slot count.
 CREATE VIEW IF NOT EXISTS weather.alert_slots AS
 WITH observed AS (
     SELECT station_id, event_time,

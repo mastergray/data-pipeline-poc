@@ -22,6 +22,8 @@ def ingest_reference_data():
         context = get_current_context()
         when = context.get("logical_date") or context["dag_run"].run_after
         date = when.astimezone(timezone.utc).date().isoformat()
+        # Re-running the same logical date targets the same snapshot key. The
+        # task's asset outlet signals the transform after the snapshot succeeds.
         key = f"raw/reference/stations/snapshot_date={date}/stations.parquet"
         schema = pa.schema([("station_id", pa.string()), ("name", pa.string()),
                             ("latitude", pa.decimal128(7, 4)), ("longitude", pa.decimal128(7, 4)),

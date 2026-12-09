@@ -9,6 +9,8 @@ select
     air_temperature_c::double as air_temperature_c,
     precipitation_mm::double as precipitation_mm
 from read_parquet('{{ path }}', union_by_name=true)
+{# One raw row represents one Kafka arrival. Rank copies of each event so a
+   resend cannot add its precipitation to the daily total a second time. #}
 qualify row_number() over (
     partition by event_id
     order by ingested_at::timestamptz, kafka_partition, kafka_offset

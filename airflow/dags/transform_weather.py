@@ -62,6 +62,9 @@ def transform_weather():
         home = Path(os.environ["AIRFLOW_HOME"])
         project = "/opt/weather-dbt"
         binaries = Path("/home/airflow/weather-venv/bin")
+        # dbt executes the model dependency graph and its data tests in a fresh
+        # DuckDB database. check=True stops a failed build before the S3 upload,
+        # so readers can still fetch the last successfully published report.
         with TemporaryDirectory(dir=home) as directory:
             work = Path(directory)
             database = work / "weather.duckdb"

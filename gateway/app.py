@@ -54,6 +54,8 @@ def receive(reading: Reading, request: Request):
     event = reading.model_dump()
     event["event_time"] = utc(reading.event_time)
     event["ingested_at"] = utc(datetime.now(timezone.utc))
+    # The same station and UTC sample time identify the same physical observation
+    # across replays. ingested_at records this HTTP arrival, so it can change.
     event["event_id"] = hashlib.sha256((reading.station_id + event["event_time"]).encode()).hexdigest()
     delivered = Future()
     producer = request.app.state.producer
@@ -62,6 +64,9 @@ def receive(reading: Reading, request: Request):
                          on_delivery=lambda error, message: delivered.set_result(error))
     except (BufferError, KafkaException):
         raise HTTPException(503, "Kafka publish unavailable")
+    # produce() queues locally. poll() dispatches the broker delivery callback.
+    # Waiting here makes HTTP 202 a usable checkpoint signal for the sensor.
+    # The raw sink and ClickHouse can still be catching up when the response arrives.
     deadline = time.monotonic() + 6
     while not delivered.done() and time.monotonic() < deadline:
         producer.poll(.05)
