@@ -207,15 +207,77 @@ label input {
   }
 }
 
-#service-picker[hidden] {
+/* Let the selected application own the scroll area below the controls. */
+.single-view {
+  display: grid;
+  grid-template: "header picker" auto "service service" minmax(0, 1fr) "details details" auto / 1fr auto;
+  height: 100vh;
+  height: 100dvh;
+  max-width: none;
+  padding: 8px 12px;
+  gap: 8px 16px;
+}
+.single-view header {
+  grid-area: header;
+  margin: 0;
+  gap: 6px 12px;
+}
+.single-view .context {
   display: none;
 }
-#service-picker label {
-  display: inline;
+.single-view h1 {
+  font-size: 1.15rem;
 }
+.single-view nav {
+  gap: 4px;
+}
+.single-view nav button,
 #service-picker select {
-  margin: 0 0 14px 8px;
+  padding: 4px 8px;
 }
-.single iframe {
-  height: max(460px, calc(100dvh - 270px));
+#service-picker:not([hidden]) {
+  grid-area: picker;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+#open-service {
+  font-size: .85rem;
+}
+.single-view #services {
+  grid-area: service;
+  display: block;
+  min-height: 0;
+  min-width: 0;
+}
+.single-view article {
+  height: 100%;
+  padding: 12px;
+  overflow: auto;
+}
+.single-view article:has(iframe) {
+  padding: 0;
+  overflow: hidden;
+}
+.single-view iframe {
+  margin: 0;
+  border: 0;
+  height: 100%;
+}
+.single-view details {
+  grid-area: details;
+  margin: 0;
+  padding: 2px 0;
+  border: none;
+  max-height: 25dvh;
+  overflow: auto;
+  font-size: .85rem;
+}
+@media (max-width: 860px) {
+  .single-view {
+    grid-template: "header" auto "picker" auto "service" minmax(0, 1fr) "details" auto / minmax(0, 1fr);
+    padding: 6px;
+    gap: 5px;
+  }
 }

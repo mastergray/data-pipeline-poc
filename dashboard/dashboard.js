@@ -13,10 +13,15 @@ function render(services, mode) {
   }
   document.querySelector("#service-picker").hidden = !focused;
   directory.classList.toggle("grid", expanded);
-  directory.classList.toggle("single", focused);
+  document.querySelector("main").classList.toggle("single-view", focused);
   directory.replaceChildren();
   for (const [name, description, href, embed] of services) {
     if (focused && name !== picker.value) continue;
+    if (focused) {
+      const direct = document.querySelector("#open-service");
+      direct.href = href;
+      direct.hidden = !embed;
+    }
     const card = document.createElement("article");
     const heading = document.createElement("h2");
     const anchor = document.createElement("a");
@@ -32,9 +37,9 @@ function render(services, mode) {
     else heading.append(anchor);
     const detail = document.createElement("p");
     detail.textContent = description;
-    card.append(heading, detail);
+    if (!focused || !embed) card.append(heading, detail);
     if (expanded) {
-      card.append(anchor);
+      if (!focused || !embed) card.append(anchor);
       if (embed) {
         const frame = document.createElement("iframe");
         frame.title = name;
