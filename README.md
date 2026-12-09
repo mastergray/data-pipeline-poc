@@ -94,7 +94,7 @@ At the `psql` prompt, enter `\password`, supply the new password twice, then ent
 
 The local stack supports replay, raw storage, daily reports and live monitoring. The [Milestone 7 drill record](docs/failure-drills.md) covers outage recovery, repeated week-long replays, and the difference between Kafka arrivals and distinct weather observations.
 
-Milestone 1 defines Kafka, Redpanda Console, MinIO and PostgreSQL. Two one-shot Compose jobs provision the Kafka topic and the versioned lake bucket. PostgreSQL loads the station seed on first initialization of its data volume. The MinIO container builds from a pinned community source release.
+Milestone 1 defines Kafka, Redpanda Console, MinIO and PostgreSQL. Two one-shot Compose jobs provision the Kafka topic and the versioned lake bucket. PostgreSQL loads the station seed on first initialization of its data volume. During the local image build, the [MinIO Dockerfile](minio/Dockerfile) downloads a pinned upstream release and compiles the server. This repository ships the build instructions.
 
 ## Start Milestone 1
 
@@ -273,3 +273,7 @@ uv run --no-project --with playwright python -m unittest discover -s tests -p te
 ```
 
 The browser opens the service interfaces in an isolated Compose project and drives the sensor through its dashboard. The test compares acknowledged observations with Kafka offsets and CLI status, exercises recovery, and checks winter and summer observation times.
+
+## License and data source
+
+The project's original code and documentation use the [MIT License](LICENSE). The weather observations and test samples come from NOAA’s [U.S. Climate Reference Network](https://www.ncei.noaa.gov/products/land-based-station/us-climate-reference-network).
