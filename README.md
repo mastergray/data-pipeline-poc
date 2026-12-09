@@ -17,9 +17,78 @@ docker compose port dashboard 8080
 | Single view | Use the service selector to display one screen in the current tab. The selected page scrolls inside its panel while the selector stays visible. Selecting MinIO launches a separate console window. A link in the panel lets you reopen it. |
 | View all | Load the six embeddable interfaces together. The MinIO tile opens its console in a separate tab. |
 
-Each service handles its own sign-in. The database connection details and raw-sink log command are below the directory.
+Each service handles its own sign-in. See [Dashboard logins and credential recovery](#dashboard-logins-and-credential-recovery). The database connection details and raw-sink log command are below the directory.
 
 Open **Replay controller** to select a UTC window and a speed in readings per second. **Start new replay** starts at the beginning of that window using a fresh checkpoint. **Stop** pauses after the current delivery attempt. **Resume** continues automatically, and **Step** sends one pending observation. Closing the page leaves playback running. The timestamps show browser-local and UTC dates. A checkpoint created before Milestone 8 shows its last acknowledged time after the next successful delivery. The active window in Airflow still comes from `START_DATE` and `END_DATE` in Compose.
+
+## Dashboard logins and credential recovery
+
+On first setup, run the following from the project directory. It creates a private local configuration if one does not already exist. Edit `.env` and set `MINIO_ROOT_PASSWORD` (at least eight characters) and `POSTGRES_PASSWORD` before starting Compose. Open the service from the pipeline dashboard to use the port configured for this project.
+
+```sh
+test -e .env || (umask 077 && cp .env.example .env)
+```
+
+| Screen | Sign-in on this local stack |
+|---|---|
+| Pipeline dashboard and replay controller | Open directly. Both use local access without a user account. |
+| Redpanda Console | Open directly to inspect Kafka. The local broker and console use no login. |
+| Gateway API docs | Open directly. The local gateway accepts requests without an API key. |
+| ClickHouse query interface | Use `weather_reader` with an empty password. The initialization SQL provisions this read-only account for `weather.*`. |
+| Grafana | The weather dashboard allows anonymous Viewer access. Use the admin account for administration. |
+| Airflow | Use `admin` and the password generated on first startup. |
+| MinIO Console | Use `MINIO_ROOT_USER` (default `weatheradmin`) and `MINIO_ROOT_PASSWORD` from `.env`. |
+| PostgreSQL client | Use `POSTGRES_USER`, `POSTGRES_DB` and `POSTGRES_PASSWORD` from `.env`. The default user and database are both `weather`. |
+
+Run credential lookups in a private terminal. If `.env` itself is missing, Compose may fail before it can run a lookup. Use `docker ps --format '{{.Names}}'` to find this project's running container and substitute `docker exec <container-name>` for `docker compose exec -T <service>` in the lookup commands below. Restore recovered values to the corresponding keys in `.env`.
+
+### MinIO
+
+To display the running console's username and password, in that order:
+
+```sh
+docker compose exec -T minio printenv MINIO_ROOT_USER MINIO_ROOT_PASSWORD
+```
+
+If the original credentials are unavailable, set a new root password in `.env` and run `docker compose up -d minio minio-init raw-sink airflow`. Compose supplies the updated credentials to the server, the bucket initialization job and both pipeline clients. The lake objects live on the existing MinIO volume.
+
+### Airflow
+
+Standalone Airflow stores its Simple Auth Manager credentials on the `airflow-home` volume. Read the username-to-password mapping with:
+
+```sh
+docker compose exec -T airflow cat /opt/airflow/simple_auth_manager_passwords.json.generated
+```
+
+If the file is missing, restart the service with `docker compose restart airflow`, wait for it to become healthy, then repeat the lookup. To rotate an existing password, update that user's value in the JSON file on the volume and restart Airflow. [Airflow Simple Auth Manager](https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/auth-manager/simple/index.html)
+
+### Grafana administration
+
+On a fresh Grafana data volume, sign in with the initial username `admin` and password `admin`, then choose a new password at the prompt. If you lose the changed password, reset it against the existing Grafana database. Run this in Bash and enter the new password at the hidden prompt. [Grafana first sign-in](https://grafana.com/docs/grafana/latest/setup-grafana/sign-in-to-grafana/)
+
+```bash
+read -rsp 'New Grafana admin password: ' grafana_password && echo
+printf '%s\n' "$grafana_password" | docker compose exec -T grafana grafana cli \
+  --homepath /usr/share/grafana --config /etc/grafana/grafana.ini \
+  admin reset-admin-password --password-from-stdin
+unset grafana_password
+```
+
+### PostgreSQL
+
+For the credentials supplied to the running container, use:
+
+```sh
+docker compose exec -T postgres printenv POSTGRES_USER POSTGRES_DB POSTGRES_PASSWORD
+```
+
+PostgreSQL applies the initial password when it creates the database volume. If the stored database password has since changed and is lost, open a local socket session as the configured database administrator:
+
+```sh
+docker compose exec postgres sh -c 'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+```
+
+At the `psql` prompt, enter `\password`, supply the new password twice, then enter `\q`. Set the same `POSTGRES_PASSWORD` in `.env` and run `docker compose up -d postgres airflow` to synchronize the container configuration and Airflow client.
 
 ## Development status
 
